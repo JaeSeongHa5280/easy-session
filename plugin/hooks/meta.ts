@@ -13,6 +13,17 @@ const obj = (v: unknown): Obj | null => (typeof v === 'object' && v !== null && 
 const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null)
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
+/** JSON 객체 하나(배열 · null 아님) — register · pin 이 같이 쓴다 */
+export const asObj = obj
+
+export const jsonOf = (text: string): Obj | null => {
+  try {
+    return obj(JSON.parse(text))
+  } catch {
+    return null
+  }
+}
+
 function push<K, V>(map: Map<K, V[]>, key: K, value: V): void {
   const list = map.get(key)
   if (list) list.push(value)
@@ -2079,6 +2090,76 @@ export function pinHelperOf(asker: string, tree: ReadonlyMap<string, SessionMeta
     if (!m.isArchived && m.mode === 'bypassPermissions') return at
   }
   return null
+}
+
+// ── 고정은 세션 트리 위쪽 하나만(0.1.36 M3 — 사용자 12-03 고르기 카드 셋). 노트: meta.md#pinTop ─────────────────────────────
+
+/** id 위(패널 세션 트리)에서 가장 가까운 고정된 살아 있는 세션 — 없으면 null. id 자신은 안 본다 */
+export function pinnedAboveOf(id: string, tree: ReadonlyMap<string, SessionMeta>): string | null {
+  const seen = new Set([id])
+  for (let at = tree.get(id)?.parent ?? null; at !== null && tree.has(at) && !seen.has(at); at = tree.get(at)!.parent) {
+    seen.add(at)
+    const m = tree.get(at)!
+    if (!m.isArchived && m.isStarred) return at
+  }
+  return null
+}
+
+export function pinnedUnderOf(id: string, tree: ReadonlyMap<string, SessionMeta>, skip: readonly string[] = []): string[] {
+  const off = new Set<string>()
+  for (const s of skip) for (const x of subtreeOf(tree, s)) off.add(x)
+  return [...subtreeOf(tree, id)].filter(x => x !== id && !off.has(x) && tree.get(x)?.isArchived === false && tree.get(x)?.isStarred === true)
+}
+
+export function pinTopSweepOf(tree: ReadonlyMap<string, SessionMeta>, succ: ReadonlyMap<string, string> = new Map()): string[] {
+  const out: string[] = []
+  for (const m of tree.values()) {
+    if (m.isArchived || !m.isStarred) continue
+    const above = pinnedAboveOf(m.id, tree)
+    if (above !== null && !handedBelow(m.id, above, tree, succ)) out.push(m.id)
+  }
+  return out
+}
+
+/** id 가 above 밑에서 인계 뒤 주인(또는 그 아래)인가 — 그 길의 옛 주인 → 새 주인 기록이 있으면 참 */
+function handedBelow(id: string, above: string, tree: ReadonlyMap<string, SessionMeta>, succ: ReadonlyMap<string, string>): boolean {
+  const seen = new Set<string>()
+  for (let at: string | null = id; at !== null && at !== above && !seen.has(at); at = tree.get(at)?.parent ?? null) {
+    seen.add(at)
+    const up = tree.get(at)?.parent ?? null
+    if (up !== null && succ.get(up) === at) return true
+  }
+  return false
+}
+
+/** 고정 · 보관 표시 — 손 고정 알아채기가 앞뒤로 견주는 값 */
+export type PinState = { starred: boolean; archived: boolean }
+
+export function pinSnapOf(metas: ReadonlyMap<string, SessionMeta>): Map<string, PinState> {
+  const out = new Map<string, PinState>()
+  for (const [id, m] of metas) out.set(id, { starred: m.isStarred, archived: m.isArchived })
+  return out
+}
+
+// 사라진 id 는 그대로 둠. 바뀐 값이 앞 읽기와 같을 때(두 번 연달아)만 따르고, 고정이 바뀌었거나 새로 보관된 id 를 돌려준다
+export function pinWatchStep(base: ReadonlyMap<string, PinState>, prev: ReadonlyMap<string, PinState>, cur: ReadonlyMap<string, PinState>): { base: Map<string, PinState>; flips: string[] } {
+  if (base.size === 0) return { base: new Map(cur), flips: [] }
+  const same = (a: PinState, b: PinState): boolean => a.starred === b.starred && a.archived === b.archived
+  const next = new Map(base)
+  const flips: string[] = []
+  for (const [id, now] of cur) {
+    const was = base.get(id)
+    if (!was) {
+      next.set(id, now)
+      continue
+    }
+    if (same(was, now)) continue
+    const before = prev.get(id)
+    if (!before || !same(before, now)) continue
+    next.set(id, now)
+    if (was.starred !== now.starred || (!was.archived && now.archived)) flips.push(id)
+  }
+  return { base: next, flips }
 }
 
 /** 남은 시간 글 — 「12분」 · 「1시간 5분」(1분 아래는 「1분 안」) */

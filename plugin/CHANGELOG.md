@@ -4,6 +4,11 @@ All notable changes to easy-session. Versions follow [Semantic Versioning](https
 
 **Update:** send Claude `Update this plugin: easy-session (claude plugin marketplace update easy-session, then claude plugin update easy-session@easy-session)`, or run those two lines in a shell, then restart Claude — see [Update](README.md#update).
 
+## [0.1.36] — 2026-12-03
+
+### Added
+- **Pin only the top session** (Settings → New child sessions — off at first) — when it's on, only the top of a session tree stays pinned. If a session above is pinned, new child sessions aren't pinned automatically. Pinning, unpinning, ending or archiving a session unpins every session below it, whoever pinned them (from the panel, Archive all, an archive Claude makes, or an end line on the board). Pins you change by hand in the sidebar are followed within seconds while a Bypass-permissions session is open in a window. Turning it on clears, once, the pins of sessions whose session above is pinned. Up to 0.1.35 a child pinned automatically stayed pinned until it wrote its end line on the board, so pins piled up in the sidebar.
+
 ## [0.1.35] — 2026-11-27
 
 ### Changed

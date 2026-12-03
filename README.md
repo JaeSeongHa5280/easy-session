@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.1.35-4c9be8" alt="Version 0.1.35">
+  <img src="https://img.shields.io/badge/version-0.1.36-4c9be8" alt="Version 0.1.36">
   <img src="https://img.shields.io/badge/Claude_Code-plugin-D97757" alt="Claude Code plugin">
   <img src="https://img.shields.io/badge/tested_on-Claude_Code_2.1.330-4c9be8" alt="Tested on Claude Code 2.1.330">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license">
@@ -15,7 +15,7 @@
 <p align="center">
   <b>English</b> · <a href="README.ko.md">한국어</a>
   &nbsp;|&nbsp;
-  <a href="#requirements">Requirements</a> · <a href="#install">Install</a> · <a href="#update">Update</a> · <a href="#whats-new-in-0135">What's new</a> · <a href="#why-easy-session">Why</a> · <a href="#features">Features</a> · <a href="#good-to-know">Good to know</a> · <a href="#something-wrong--report-it">Report a problem</a>
+  <a href="#requirements">Requirements</a> · <a href="#install">Install</a> · <a href="#update">Update</a> · <a href="#whats-new-in-0136">What's new</a> · <a href="#why-easy-session">Why</a> · <a href="#features">Features</a> · <a href="#good-to-know">Good to know</a> · <a href="#something-wrong--report-it">Report a problem</a>
 </p>
 
 <p align="center">
@@ -114,9 +114,9 @@ No cloning into `~/.claude` and no `settings.json` edits are involved.
 
 </details>
 
-## What's new in 0.1.35
+## What's new in 0.1.36
 
-- **The Below tile puts what needs you first** — rows below that are done with nothing to handle start hidden (switch with **Not done N** and **All N**). Rows with something to handle never fold into "More". When two or more sessions below have held reports, **Accept everything** and **Reject everything** sit at the top of the tile. Every row shows **⋯** as a gray button, and **Go** moved to the "Go to" line inside **⋯**. The tile's bottom line says what it counts, like "38 held". Many sessions below draw lighter. See Below under [Session tools tab](#2-session-tools-tab).
+- **Pin only the top session** — a new switch in Settings → New child sessions (off at first). When it's on, a new child session isn't pinned automatically while a session above it is pinned. Pinning, unpinning, ending or archiving a session unpins every session below it, whoever pinned them. Pins you change by hand in the sidebar are followed too (while a Bypass-permissions session is open in a window). Turning it on clears, once, the pins of sessions whose session above is pinned. See [Settings tab](#4-settings-tab).
 
 Changes in earlier versions are in the [changelog](CHANGELOG.md).
 
@@ -222,7 +222,7 @@ The send signal works between desktop app sessions. From a VS Code or terminal s
 
 - **On the line above the input** — a live preview of the line, then a switch for each item in [1](#1-the-line-above-the-input).
 - **Screen · advisor** — **언어 · Language** (Auto, 한국어 or English — see [Requirements](#requirements)), then the same two choices as on the line, Screen and advisor, for when you've taken them off it.
-- **New child sessions** (when a session opens another) — at the top, **Preview · sidebar** draws how the sidebar will look with the current values, and changes as you flip a switch. Then: **Pin automatically**, **Unpin when done** (once it writes its end line on the board), **Group in the sidebar** (the whole tree in one sidebar group), **Detach automatically**, **ultrathink in the first message** (also at the start of the text when this session hands its work over to a new one), and **Child reports**: **The app's way** (the opener gets each report and runs a turn) or **Hold in the panel** (until you accept). All off, and the app's way, at first — the first-run card can turn on the recommended ones. A child detached automatically stays under its parent in easy-session's session tree; only a session you detach yourself goes to the top. Group and detach act only in Bypass-permissions sessions. In an auto-mode session, a Bypass-permissions session above it in the same session tree pins and unpins for it at the end of its turn (with none, nothing happens).
+- **New child sessions** (when a session opens another) — at the top, **Preview · sidebar** draws how the sidebar will look with the current values, and changes as you flip a switch. Then: **Pin automatically**, **Unpin when done** (once it writes its end line on the board), **Pin only the top session** (no automatic pin while a session above is pinned; pinning, unpinning, ending or archiving a session unpins everything below it — pins you change by hand in the sidebar too, while a Bypass-permissions session is open in a window; turning it on clears the stacked-up pins once), **Group in the sidebar** (the whole tree in one sidebar group), **Detach automatically**, **ultrathink in the first message** (also at the start of the text when this session hands its work over to a new one), and **Child reports**: **The app's way** (the opener gets each report and runs a turn) or **Hold in the panel** (until you accept). All off, and the app's way, at first — the first-run card can turn on the recommended ones. A child detached automatically stays under its parent in easy-session's session tree; only a session you detach yourself goes to the top. Group and detach act only in Bypass-permissions sessions. In an auto-mode session, a Bypass-permissions session above it in the same session tree pins and unpins for it at the end of its turn (with none, nothing happens).
 - **Messages**:
   - **Tell where the sender is**: when a message from another session arrives in a desktop app session, tell Claude where the sender is — above, below, same tree, another tree, or a VS Code or terminal session outside the desktop app. Off at first.
   - **Session rules (send check · notes)**: on at first. When Claude in a desktop app session is about to send to an ended or archived session, or to a third different session during one answer, easy-session stops the send and Claude asks you first; the same send after you answer goes through. An "ended" session is one with an end record — you pressed End, it was marked ended, or it wrote an end line on its progress board; a session whose answer (turn) just finished is not ended. When the receiving session has been idle for more than 60 minutes, the send is stopped once with a note that waking it re-reads everything from the start — the same send once more goes through. A send by a title that two or more live sessions share is stopped with a request to use the `local_` id. A send whose first line doesn't start with a kind — [Notice], [Reply wanted] or [Back-and-forth] — is stopped with which to use (Notice unless you asked for a reply); so is a Notice that also asks to be told when the receiver goes idle (`notify_when_idle`), and a fourth Back-and-forth to one session before you write again. Calls by a subagent or by easy-session itself are not checked. In every session, with this switch on or off, a message from another session that starts with a kind gets one line for Claude — for a Notice, don't reply to the sender unless you ask; for Reply wanted, reply once with [Notice]. With your messages Claude also gets short rule lines, in every session, VS Code and terminal ones included — a handed-over session's first answer only reads the handover notes and reports, a main or orchestrator session decides and delegates instead of doing the work, instructions go one level down. In a desktop app session, asking in Korean words to hand over, to open something or to send up adds a one-line hint.

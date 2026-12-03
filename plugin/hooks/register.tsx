@@ -10,6 +10,8 @@ import type { AdvisorCall, AdvisorShare, AdvisorUse, BoardFile, ChangeGroup, Cle
 import type { AdvisorPose } from './advisor-char'
 import { ADVISORS, advisorAlias, advisorKeptToast, advisorToast, readAdvisorAnswer } from './advisor-say'
 import {
+  asObj,
+  jsonOf,
   dropReason,
   INDEX_FILE,
   TOP,
@@ -154,6 +156,8 @@ import { L, bothLangs, isKorean, lang, plural, setLang } from './i18n'
 import type { Lang } from './i18n'
 import { fitCells, paneFollows } from './tree'
 import { CLEAN_ASK, CLEAN_TOP, HANDOFF_ASK, MERGE_ASK, REPORT_LINES, TITLE_FORM } from './asks'
+import { PIN_TOP_KEY, askPinHelp, groupOwnTree, groupTree, pinTopOn, pinTopSweep, pinWhys, pinnedOver, regroupDetached, resetPinWatch, setPinWhy, sideInfo, takePinAsks, unpinUnder, watchPins } from './pin'
+import type { SideInfo } from './pin'
 import { fillsByFlex, hasVscode, isVscodeEntry, isVscodeSurface, lacksClient, padsPane, paneIsCondensed, pressesText, rainbowAsHex, toastsStack } from './vscode'
 
 const PANE = 'easy-session'
@@ -194,7 +198,7 @@ const updateInfo = atom({ plugin: 'easy-session', key: 'update' } as const, UPDA
 const updDrawer = atom({ plugin: 'easy-session', key: 'updDrawer' } as const, false)
 let drawnSurface: string | null = null
 
-function log($: EngineInterface, text: string): void {
+export function log($: EngineInterface, text: string): void {
   try {
     $.ui.log(text)
   } catch {
@@ -226,7 +230,7 @@ async function claudeHome($: EngineInterface): Promise<string> {
   throw new Error(L('Claude 설정 폴더를 못 찾음(CLAUDE_CONFIG_DIR · HOME 없음)', "Can't find Claude's config folder (no CLAUDE_CONFIG_DIR or HOME)"))
 }
 
-async function dataDir($: EngineInterface): Promise<string> {
+export async function dataDir($: EngineInterface): Promise<string> {
   const installed = installedFrom($.plugin.root) ?? syncedFrom($.plugin.root)
   if (installed) return `${installed.configDir}/plugins/data/${pluginDataId('easy-session', installed.marketplace)}`
   return `${await claudeHome($)}/plugins/data/easy-session`
@@ -610,7 +614,7 @@ async function askUpdate($: EngineInterface): Promise<void> {
   await ask($, bothAsk(() => updateAskText(inst.marketplace)))
 }
 
-async function selfAppId($: EngineInterface): Promise<string | null> {
+export async function selfAppId($: EngineInterface): Promise<string | null> {
   const id = await $.env.get('CLAUDE_CODE_HOST_SESSION_ID').catch(() => undefined)
   return id?.startsWith('local_') ? id : null
 }
@@ -740,7 +744,7 @@ function appMetas(): Map<string, SessionMeta> {
   return out
 }
 
-async function refreshApp($: EngineInterface, isAll = false): Promise<Map<string, SessionMeta>> {
+export async function refreshApp($: EngineInterface, isAll = false): Promise<Map<string, SessionMeta>> {
   const selfId = await selfAppId($)
   app.dir ??= await findAppSessions($, selfId)
   const dir = app.dir
@@ -837,7 +841,7 @@ async function writeContextReport($: EngineInterface, model: string | null): Pro
 // ── 데스크톱 새 패널 · 입력창 쪽(실물 확인판 2026-10-25) — 노트: register.md#appSelf ────────────────────────
 
 /** 이 세션이 앱 세션이고 메타가 있으면 그 자료 — 아니면 null(터미널 · 시험 · 앱 자료 없음 → 지금 msg 꼴) */
-async function appSelf($: EngineInterface, isAll = false): Promise<{ selfId: string; metas: Map<string, SessionMeta> } | null> {
+export async function appSelf($: EngineInterface, isAll = false): Promise<{ selfId: string; metas: Map<string, SessionMeta> } | null> {
   const selfId = await selfAppId($)
   if (!selfId) return null
   const metas = await refreshApp($, isAll)
@@ -899,7 +903,7 @@ const APP_OWNER = 'app'
 /** 인계 대기 — 단추를 누른 뒤 이 세션이 연 첫 세션 하나만, 이 시간 안에 */
 const HANDOFF_MS = 30 * 60_000
 
-async function storeLinks($: EngineInterface): Promise<TreeLinks> {
+export async function storeLinks($: EngineInterface): Promise<TreeLinks> {
   const owners = new Map<string, string>()
   const succ = new Map<string, string>()
   const orche = new Set<string>()
@@ -1759,6 +1763,7 @@ async function loadPanelView($: EngineInterface, pu: PanelUi, surface?: string):
       autoDetach: await autoDetachOn($),
       autoUnpin: await storeOn($, AUTO_UNPIN_KEY),
       autoGroup: await storeOn($, AUTO_GROUP_KEY),
+      pinTop: await pinTopOn($),
       firstUltra: await storeOn($, FIRST_ULTRA_KEY),
       reports: { value: (await reportDefault($)) ? 'app' : 'hold', options: REPORT_MODES },
       peerRel: await storeOn($, PEER_REL_KEY),
@@ -2070,67 +2075,14 @@ async function setAutoDetach($: EngineInterface, on: boolean): Promise<void> {
 
 // 끝나면 고정 풀기 · 사이드바 그룹으로(0.1.6) — 처음 값 끔(앱 그대로 — 정본 9절 「처음 값은 엔진 그대로」), 이 PC 는 켬. 노트 register.md#sessionClean
 const AUTO_UNPIN_KEY = 'autoUnpin'
-const AUTO_GROUP_KEY = 'autoGroup'
+// 맨 위 값(FIRST_SETUP_SEEN · MOVE_KEYS)에 쓰여 여기 둔다 — pin.ts 가 불러온다(서로 불러오는 두 파일은 맨 위에서 상대 값을 못 읽음, 노트 register.md#pinSplit)
+export const AUTO_GROUP_KEY = 'autoGroup'
+/** 고정 이유 열쇠 앞머리 — 노트 register.md#sessionClean */
+export const PIN_WHY_PREFIX = 'pinWhy:'
 // 보낸 세션 관계 알리기(0.1.20) — 처음 값 끔(앱 그대로). 노트 register.md#peerRel
 const PEER_REL_KEY = 'peerRel'
 // 글에 나온 세션 정보 붙이기(0.1.31 ①) — 처음 값 끔('on' 만 켬). 노트 register.md#mention
 const MENTION_KEY = 'mentionInfo'
-
-// (DESIGN-features 3절) 저절로 고정 · 끝나면 풀기를 못 한다 → 자기 몫 파일 pin-asks/<이 세션>.json 에 부탁을 적고, 같은 세션 트리 위 가장 가까운 살아 있는 bypass 세션이 받아 한다
-const PIN_ASK_DIR = 'pin-asks'
-/** 3초 시계가 부탁 폴더를 다시 볼지 — 파일 이름 · 수정 시각 표시(바뀐 때만 받기를 돈다. 차례 끝은 늘) */
-let pinAskSig = ''
-
-async function askPinHelp($: EngineInterface, selfId: string, ask: Omit<PinAsk, 'at'>): Promise<void> {
-  const path = `${await dataDir($)}/${PIN_ASK_DIR}/${selfId}.json`
-  const items = await $.fs.read(path).then(parsePinAsks, (): PinAsk[] => [])
-  // 같은 세션 부탁은 새것 하나만(고정 뒤 풀기면 풀기가 남는다)
-  await $.fs.write(path, pinAsksText([...items.filter(x => x.id !== ask.id), { ...ask, at: await $.clock.now() }]))
-}
-
-// 받는 세션이 보관됐거나 기록에 없으면 그 부탁은 버린다(다시 해도 안 됨). 앱 도구가 실패하면 남겨 다음 차례 끝에 다시
-async function takePinAsks($: EngineInterface, always = true): Promise<number> {
-  const selfId = await selfAppId($)
-  if (!selfId) return 0
-  const dir = `${await dataDir($)}/${PIN_ASK_DIR}`
-  const list = (await $.fs.list(dir).catch((): FsEntry[] => [])).filter(f => f.kind === 'file' && isKeyFile(f.name))
-  const sig = list.map(f => `${f.name}:${f.mtimeMs}`).join('|')
-  if (!always && sig === pinAskSig) return 0
-  pinAskSig = sig
-  if (list.length === 0) return 0
-  const metas = await refreshApp($)
-  if (metas.get(selfId)?.mode !== 'bypassPermissions') return 0
-  const tree = withTree(metas, await storeLinks($))
-  let n = 0
-  for (const f of list) {
-    const asker = idOfFile(f.name)
-    const path = `${dir}/${f.name}`
-    const items = parsePinAsks((await $.fs.read(path).catch(() => null)) ?? '')
-    if (items.length === 0 || pinHelperOf(asker, tree) !== selfId) continue
-    const gone: PinAsk[] = []
-    for (const it of items) {
-      const target = metas.get(it.id)
-      if (!target || target.isArchived) {
-        gone.push(it)
-        continue
-      }
-      const res = await callApp($, 'ccd_sidebar', 'set_pinned', { session_id: it.id === selfId ? 'self' : it.id, pinned: it.what === 'pin' })
-      if (!res.ok) continue
-      await setPinWhy($, it.id, it.what === 'pin' ? (it.why ?? 'child') : null)
-      gone.push(it)
-      n++
-    }
-    if (gone.length === 0) continue
-    // 그 사이 부탁한 세션이 새 줄을 적었을 수 있어 다시 읽고 한 줄만 뺀다
-    const left = parsePinAsks((await $.fs.read(path).catch(() => null)) ?? '').filter(x => !gone.some(g => g.id === x.id && g.at === x.at && g.what === x.what))
-    await $.fs.write(path, pinAsksText(left))
-  }
-  if (n > 0) {
-    log($, `auto 세션 부탁으로 고정 · 풀기 ${n}개를 했습니다`)
-    await update($, appTick, x => x + 1)
-  }
-  return n
-}
 
 const MD_LOCK_KEY = 'mdLock'
 const MD_LOCK_DIR_KEY = 'mdLockDir'
@@ -2435,23 +2387,6 @@ async function setSwitch($: EngineInterface, key: string, on: boolean): Promise<
   if ((await storeOn($, key)) === on) return
   await $.store.set(key, on ? 'on' : 'off')
   await update($, appTick, n => n + 1)
-}
-
-// 기록이 없는 고정(0.1.6 전 · 사이드바 손 고정)은 오케면 주인, 그 밖은 사람으로 보고 저절로 풀지 않는다(meta.md#sessionClean pinWhyOf)
-const PIN_WHY_PREFIX = 'pinWhy:'
-
-async function setPinWhy($: EngineInterface, id: string, why: PinWhy | null): Promise<void> {
-  await (why === null ? $.store.delete(`${PIN_WHY_PREFIX}${id}`) : $.store.set(`${PIN_WHY_PREFIX}${id}`, why)).catch(() => {})
-}
-
-async function pinWhys($: EngineInterface): Promise<Map<string, PinWhy>> {
-  const out = new Map<string, PinWhy>()
-  for (const key of await $.store.keys().catch((): string[] => [])) {
-    if (!key.startsWith(PIN_WHY_PREFIX)) continue
-    const v = await $.store.get(key).catch(() => undefined)
-    if (v === 'owner' || v === 'child' || v === 'user') out.set(key.slice(PIN_WHY_PREFIX.length), v)
-  }
-  return out
 }
 
 // 입력창 위 줄에 둘 것(0.1.4 — 사용자 11-03 확정): 모든 세션 값 하나(켠 것 목록), 저장값이 없으면 앞 넷만(/btw 도 끔). 노트 register.md#quickItems
@@ -2812,7 +2747,7 @@ async function planOf($: EngineInterface): Promise<PlanKind | null> {
 }
 
 // isDone: 한 일이 됐나(한 줄 앞 ✓ — 0.1.28 사용자 답 「성공 줄에만 ✓」). 데스크톱 알림 글은 그대로
-function toast($: EngineInterface, text: string, isDone = false): void {
+export function toast($: EngineInterface, text: string, isDone = false): void {
   if (drawnSurface !== null && toastsStack(drawnSurface)) {
     void update($, noteLine, () => (isDone ? `✓ ${text}` : text)).catch(() => {})
     return
@@ -2826,7 +2761,7 @@ function toast($: EngineInterface, text: string, isDone = false): void {
 
 // ── 앱 동작 — bypass 세션이면 mod 가 앱 도구를 바로, 아니면 지시 글을 입력칸에(정본 10절 「모드 따라 가름」) — 노트: register.md#appAct ──
 
-async function callApp($: EngineInterface, server: string, tool: string, args: Record<string, unknown>): Promise<{ ok: boolean; text: string }> {
+export async function callApp($: EngineInterface, server: string, tool: string, args: Record<string, unknown>): Promise<{ ok: boolean; text: string }> {
   try {
     const r = await $.mcp.call(server, tool, args)
     return { ok: !r.isError, text: r.content.map(c => ('text' in c && typeof c.text === 'string' ? c.text : '')).join('\n') }
@@ -2836,7 +2771,7 @@ async function callApp($: EngineInterface, server: string, tool: string, args: R
 }
 
 /** 이 세션 권한 모드가 bypass 인가 — 누를 때 앱 메타로 읽는다(세션 중에 바뀔 수 있음) */
-async function isBypass($: EngineInterface): Promise<boolean> {
+export async function isBypass($: EngineInterface): Promise<boolean> {
   const s = await appSelf($)
   return s?.metas.get(s.selfId)?.mode === 'bypassPermissions'
 }
@@ -2898,6 +2833,11 @@ async function appAct(
 
 const appSid = (id: string, selfId: string | null): string => (id === selfId ? 'self' : id)
 
+/** 다시 그리기 — pin.ts 가 부른다(그 파일은 appTick 을 못 씀 — 엔진 규칙, 노트 register.md#pinSplit) */
+export async function bumpApp($: EngineInterface): Promise<void> {
+  await update($, appTick, n => n + 1)
+}
+
 /** 앱 메타가 바뀌었으면 바로 다시 그린다 — 앱이 메타 파일을 늦게 쓰면 3초 타이머가 잡는다 */
 const redraw = ($: EngineInterface): Promise<void> => bumpTick($).catch(() => {})
 
@@ -2917,6 +2857,7 @@ async function pinAct($: EngineInterface, id: string, on: boolean, said = ''): P
     said,
   )
   if (ok) await setPinWhy($, id, on ? 'user' : null)
+  if (ok) await unpinUnder($, id)
   await redraw($)
   return ok
 }
@@ -3239,6 +3180,7 @@ async function finishAct($: EngineInterface, id: string, on: boolean, o: PreOpts
   else {
     toast($, said, true)
     await redraw($)
+    if (on) await unpinUnder($, id)
   }
 }
 
@@ -3298,6 +3240,7 @@ async function archiveAct($: EngineInterface, id: string, on: boolean, o: PreOpt
       return
     }
   }
+  await unpinUnder($, id)
   if (isStarred) {
     const r = await callApp($, 'ccd_sidebar', 'set_pinned', { session_id: appSid(id, selfId), pinned: false })
     if (!r.ok) {
@@ -3533,16 +3476,6 @@ async function sendAct($: EngineInterface, id: string, text: string): Promise<vo
 
 const LOCAL_ID = /local_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
 
-const asObj = (v: unknown): Record<string, unknown> | null => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null)
-
-const jsonOf = (text: string): Record<string, unknown> | null => {
-  try {
-    return asObj(JSON.parse(text))
-  } catch {
-    return null
-  }
-}
-
 type Kid = { id: string; group: string | null; title: string | null }
 
 /** 결과 글의 id 가운데 이 세션이 연 · 아직 안 뗀 세션 — 앱에 묻는다(되돌릴 수 없는 떼기 · 뒤 주인 기록 전에). 못 물으면 null */
@@ -3634,7 +3567,7 @@ async function newChild($: EngineInterface, text: string): Promise<void> {
     return
   }
   const detach = await autoDetachOn($)
-  const pin = await autoPinOn($)
+  const pin = (await autoPinOn($)) && !(await pinnedOver($, selfId))
   if (!detach && !pin) {
     if (kid) await groupTree($, selfId, [kid.id])
     return
@@ -3667,98 +3600,6 @@ async function newChild($: EngineInterface, text: string): Promise<void> {
     else await setPinWhy($, kid?.id ?? ids[0]!, 'child')
   }
   if (kid) await groupTree($, selfId, [kid.id])
-}
-
-// ── 사이드바 그룹으로(0.1.6 — 사용자 11-04 02:1x 「주인 그룹 + 없으면 만듦」). 노트: register.md#sessionClean ─────────────────
-type SideInfo = { group: string | null; pinned: boolean; title: string }
-
-async function sideInfo($: EngineInterface, id: string, selfId: string | null): Promise<SideInfo | null> {
-  const r = await callApp($, 'ccd_session_mgmt', 'get_session', { session_id: appSid(id, selfId) })
-  const j = r.ok ? jsonOf(r.text) : null
-  if (!j) return null
-  const g = asObj(j.group)
-  return { group: typeof g?.id === 'string' ? g.id : null, pinned: j.pinned === true, title: typeof j.title === 'string' ? j.title : '' }
-}
-
-/** 이름이 같은 그룹이 있으면 그 id, 없으면 만든다 — 못 하면 null */
-async function groupNamed($: EngineInterface, name: string): Promise<string | null> {
-  const list = await callApp($, 'ccd_sidebar', 'list_groups', {})
-  const groups = list.ok ? ((): unknown[] => { try { return JSON.parse(list.text) as unknown[] } catch { return [] } })() : []
-  for (const g of groups) {
-    const o = asObj(g)
-    if (o && o.name === name && typeof o.id === 'string') return o.id
-  }
-  const made = await callApp($, 'ccd_sidebar', 'create_group', { name })
-  return made.ok ? (/cg-[0-9a-f-]{36}/.exec(made.text)?.[0] ?? null) : null
-}
-
-/** 그룹에 넣는다 — 앱이 고정을 풀어서(도구 설명) 고정돼 있던 세션은 넣은 뒤 다시 고정한다 */
-async function fileInto($: EngineInterface, ids: readonly string[], group: string, pinned: ReadonlySet<string>, selfId: string | null): Promise<void> {
-  if (ids.length === 0) return
-  const r = await callApp($, 'ccd_sidebar', 'move_sessions', { session_ids: ids.map(id => appSid(id, selfId)), group_id: group })
-  if (!r.ok) {
-    toast($, L(`사이드바 그룹에 못 넣었습니다 — ${firstLine(r.text)}`, `Couldn't put it in the sidebar group — ${firstLine(r.text)}`))
-    return
-  }
-  for (const id of ids) if (pinned.has(id)) await callApp($, 'ccd_sidebar', 'set_pinned', { session_id: appSid(id, selfId), pinned: true })
-}
-
-// 다른 그룹에 둔 세션(사람이 넣은 주제 그룹)은 안 옮긴다 — 그룹 없는 세션만. 설정이 켜졌고 bypass 세션일 때만(앱 동작)
-// 기준은 세션 트리 뿌리(패널 세션 트리로 가장 위 살아 있는 세션) — 곁가지가 자식을 열어도 곁가지 이름 그룹을 만들지 않는다(0.1.6 출고 뒤 advisor 가 잡음:
-// 그룹 없는 메인 오케 세션 트리의 곁가지 「[관리 프로그램 칸 내용] …」가 자식을 열면 그 이름 그룹이 생겨 세션 트리가 갈라질 뻔했다)
-async function groupTree($: EngineInterface, ownerId: string, ids: readonly string[]): Promise<void> {
-  if (!(await storeOn($, AUTO_GROUP_KEY)) || !(await isBypass($))) return
-  const selfId = await selfAppId($)
-  const s = await appSelf($)
-  const tree = s ? withTree(s.metas, await storeLinks($)) : new Map<string, SessionMeta>()
-  let root = ownerId
-  const seen = new Set([ownerId])
-  for (let at = tree.get(ownerId)?.parent ?? null; at !== null && !seen.has(at) && tree.has(at); at = tree.get(at)?.parent ?? null) {
-    seen.add(at)
-    if (tree.get(at)?.isArchived !== true) root = at
-  }
-  const top = await sideInfo($, root, selfId)
-  if (!top) return
-  const move: string[] = []
-  const pinned = new Set<string>()
-  let group = top.group
-  let members = [ownerId, ...ids]
-  if (group === null) {
-    // 뿌리에 그룹이 없으면 뿌리 [범위] 이름 그룹을 찾거나 만들어 뿌리 · 그 세션 트리의 그룹 없는 살아 있는 세션을 다 넣는다(세션 트리가 갈라지지 않게)
-    const name = scopeOf(top.title)
-    group = name ? await groupNamed($, name) : null
-    if (group === null) return
-    move.push(root)
-    if (top.pinned) pinned.add(root)
-    members = [...members, ...[...subtreeOf(tree, root)].filter(id => tree.get(id)?.isArchived !== true)]
-  }
-  for (const id of new Set(members)) {
-    if (id === root) continue
-    const info = await sideInfo($, id, selfId)
-    if (!info || info.group !== null) continue
-    move.push(id)
-    if (info.pinned) pinned.add(id)
-  }
-  await fileInto($, move, group, pinned, selfId)
-}
-
-/** 떼기 전에 잰 그룹 · 고정으로 되돌린다 — 떼면 그룹이 빠진다(11-03 20:09 잼). 설정이 켜졌을 때만 */
-async function regroupDetached($: EngineInterface, before: ReadonlyMap<string, SideInfo>): Promise<void> {
-  if (!(await storeOn($, AUTO_GROUP_KEY))) return
-  const selfId = await selfAppId($)
-  const byGroup = new Map<string, string[]>()
-  for (const [id, s] of before) if (s.group !== null) byGroup.set(s.group, [...(byGroup.get(s.group) ?? []), id])
-  const pinned = new Set([...before].filter(([, s]) => s.pinned).map(([id]) => id))
-  for (const [group, ids] of byGroup) await fileInto($, ids, group, pinned, selfId)
-}
-
-/** 스위치를 켤 때 한 번 — 이 세션의 세션 트리(이 세션이 주인인 묶음)를 그룹으로 */
-async function groupOwnTree($: EngineInterface): Promise<void> {
-  const s = await appSelf($)
-  if (!s) return
-  const tree = withTree(s.metas, await storeLinks($))
-  const ids = [...subtreeOf(tree, s.selfId)].filter(id => id !== s.selfId && tree.get(id)?.isArchived !== true)
-  await groupTree($, s.selfId, ids)
 }
 
 // ── 세션 정리(0.1.6 — 사용자 11-04 02:1x 「끝 신호 = 진행판 끝 줄」 · 「정리 = 보관 세션 몫 + 실측 자료」). 노트: register.md#sessionClean ──
@@ -3826,6 +3667,7 @@ async function endSelf($: EngineInterface, selfId: string, summary: string): Pro
   }
   toast($, said, true)
   await update($, appTick, n => n + 1)
+  await unpinUnder($, selfId)
 }
 
 /** 이 세션 역할(패널 세션 트리 · 오케 표시로 — meta.md#roleOf) */
@@ -3937,6 +3779,7 @@ async function archiveAllAct($: EngineInterface, ids: readonly string[], o: PreO
       skipped++
       continue
     }
+    await unpinUnder($, id)
     if (app.files.get(id)?.meta?.isStarred === true) {
       const r = await callApp($, 'ccd_sidebar', 'set_pinned', { session_id: id, pinned: false })
       if (!r.ok) {
@@ -4237,6 +4080,7 @@ function panelActs($: EngineInterface): PanelActs {
     mdLockRelease: file => void mdLockReleaseAct($, file).catch(err => log($, `잠금 풀기 실패 — ${String(err)}`)),
     pickAutoUnpin: on => void setSwitch($, AUTO_UNPIN_KEY, on),
     pickAutoGroup: on => void setSwitch($, AUTO_GROUP_KEY, on).then(() => (on ? groupOwnTree($) : undefined)),
+    pickPinTop: on => void setSwitch($, PIN_TOP_KEY, on).then(() => (on ? pinTopSweep($) : undefined)),
     pickFirstUltra: on => void setSwitch($, FIRST_ULTRA_KEY, on),
     pickSessionRules: on => void setRulesOn($, on),
     clean: async id => {
@@ -4349,6 +4193,7 @@ async function bumpTick($: EngineInterface): Promise<void> {
   if (appId) await takeFromQueue($, appId, await refreshApp($)).catch(err => log($, `앱 대기 칸 받기 실패 — ${String(err)}`))
   await takeOutboxCards($, selfId).catch(err => log($, `내보낸 칸 받기 실패 — ${String(err)}`))
   if (appId) void takePinAsks($, false).catch(err => log($, `고정 부탁 받기 실패 — ${String(err)}`))
+  if (appId) void watchPins($).catch(err => log($, `고정 바뀜 보기 실패 — ${String(err)}`))
   await refreshEnded($)
   await heldCounts($)
   let sig = String(Math.floor((await $.clock.now()) / 60_000))
@@ -4358,7 +4203,7 @@ async function bumpTick($: EngineInterface): Promise<void> {
   for (const [id, f] of app.ended) sig += `|e${id}:${f.mtimeMs}`
   for (const [id, f] of heldCache) sig += `|h${id}:${f.mtimeMs}`
   // advisor 는 다른 세션이 바꿔도 이 세션 드롭다운이 따라오게(0.1.1 실측 — 비교 값에 없어 분이 바뀔 때만 따라왔다)
-  sig += `|r${String(await reportDefault($))}|d${(await displayOf($)).value}|p${String(await autoPinOn($))}|x${String(await autoDetachOn($))}|a${await advisorOf($)}`
+  sig += `|r${String(await reportDefault($))}|d${(await displayOf($)).value}|p${String(await autoPinOn($))}|t${String(await pinTopOn($))}|x${String(await autoDetachOn($))}|a${await advisorOf($)}`
   sig += `|f${String(await needsFirstSetup($))}`
   sig += `|l${lang()}:${await langPick($)}`
   // 입력창 위 줄에 둘 것(다른 세션이 바꿔도 따라오게) · 답하는 중(패널 [설정] advisor 를 막고 풀게) — 0.1.4
@@ -4452,6 +4297,7 @@ export const register: Register = on => {
     sessionStartAt = await $.clock.now().catch(() => null)
     firstDrawn = false
     resetPaneGuard()
+    resetPinWatch()
     await seedSeenVersion($).catch(() => {})
     void refreshUpdateInfo($).catch(() => {})
     await refreshGroup($)
@@ -4714,6 +4560,12 @@ export const register: Register = on => {
       if (isOn && key === AUTO_GROUP_KEY) void groupOwnTree($).catch(() => {})
       return { props: { on: isOn, disabled: false } }
     }
+    if (e.element === AUTO_SWITCH.pinTop) {
+      const isOn = !(await pinTopOn($))
+      await setSwitch($, PIN_TOP_KEY, isOn)
+      if (isOn) void pinTopSweep($).catch(err => log($, `고정 정리 실패 — ${String(err)}`))
+      return { props: { on: isOn, disabled: false } }
+    }
     // 새 세션 첫 글에 ultrathink(0.1.27 — 노트 register.md#firstUltra)
     if (e.element === AUTO_SWITCH.ultra) {
       const isOn = !(await storeOn($, FIRST_ULTRA_KEY))
@@ -4904,6 +4756,7 @@ export const register: Register = on => {
     const out = await next(e)
     const archivedId = sid === 'self' ? selfId : typeof sid === 'string' ? sid : null
     if (!('deny' in out) || out.deny === undefined) void autoReleaseLocks($, archivedId).catch(err => log($, `md 잠금 저절로 풀기 실패 — ${String(err)}`))
+    if ((!('deny' in out) || out.deny === undefined) && !isOwnCall(next) && archivedId !== null) void unpinUnder($, archivedId).catch(err => log($, `아래 고정 풀기 실패 — ${String(err)}`))
     if ((!('deny' in out) || out.deny === undefined) && !isOwnCall(next) && archivedId !== null && archivedId !== selfId) {
       void (async () => {
         const row = (await leftoverRows($, 'archive', [archivedId]))[0]

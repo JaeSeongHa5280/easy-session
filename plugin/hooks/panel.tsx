@@ -177,7 +177,7 @@ export type PanelView = {
   /** 들이기 후보(오케만) — 이 묶음 밖의 살아 있는 세션 */
   adopt: readonly FamilyRow[]
   /** [설정] 쪽 — 입력창 위 줄에 둘 것 · 화면 · advisor · 새 자식 세션 저절로 고정 · 저절로 떼어 내기 · 자식 보고. isWorking 이면 advisor 고르기를 막는다 */
-  settings: { quick: ReadonlySet<QuickItem>; display: Choice; advisor: Choice; isWorking: boolean; autoPin: boolean; autoDetach: boolean; autoUnpin: boolean; autoGroup: boolean; firstUltra: boolean; reports: Choice; peerRel: boolean; sessionRules: boolean; mentionInfo?: boolean; mdLock?: MdLockView; lang?: LangView }
+  settings: { quick: ReadonlySet<QuickItem>; display: Choice; advisor: Choice; isWorking: boolean; autoPin: boolean; autoDetach: boolean; autoUnpin: boolean; autoGroup: boolean; pinTop?: boolean; firstUltra: boolean; reports: Choice; peerRel: boolean; sessionRules: boolean; mentionInfo?: boolean; mdLock?: MdLockView; lang?: LangView }
   /** 「이 세션」 쪽 — 이 세션 줄(상태 · 끝남), 형제 세션, 자식 */
   selfRow: FamilyRow | null
   siblings: readonly FamilyRow[]
@@ -268,6 +268,8 @@ export type PanelActs = {
   /** 끝나면 고정 풀기 · 사이드바 그룹으로(0.1.6) */
   pickAutoUnpin: (on: boolean) => void
   pickAutoGroup: (on: boolean) => void
+  /** 고정은 위 세션만(0.1.36 M3) — 노트 register.md#pinTop */
+  pickPinTop?: (on: boolean) => void
   /** 새 세션 첫 글에 ultrathink(0.1.27) — 노트 register.md#firstUltra */
   pickFirstUltra: (on: boolean) => void
   /** 보낸 세션 관계 알리기(0.1.20) — 노트 panel.md#peerRelSet */
@@ -666,7 +668,7 @@ const MD_LOCK_HELP: Help = {
   },
 }
 
-const SET_HELP: Record<'display' | 'advisor' | 'autoPin' | 'autoUnpin' | 'autoGroup' | 'autoDetach' | 'firstUltra' | 'reports' | 'peerRel' | 'sessionRules' | 'mentionInfo', Help> = {
+const SET_HELP: Record<'display' | 'advisor' | 'autoPin' | 'autoUnpin' | 'pinTop' | 'autoGroup' | 'autoDetach' | 'firstUltra' | 'reports' | 'peerRel' | 'sessionRules' | 'mentionInfo', Help> = {
   get mentionInfo() {
     return {
       tip: L('내 글에 다른 세션 제목이 나오면 그 세션 정보를 Claude 에게만 한 줄 붙입니다', 'When your message names another session, gives Claude alone one line about that session'),
@@ -702,6 +704,17 @@ const SET_HELP: Record<'display' | 'advisor' | 'autoPin' | 'autoUnpin' | 'autoGr
     return {
       tip: L('진행판에 끝 줄이 적히면 저절로 붙인 고정을 풉니다', 'Unpins what was pinned automatically once its end line is on the progress board'),
       lines: [L('진행판에 끝 줄이 적히면 저절로 붙인 고정을 풉니다.', 'Unpins what was pinned automatically once its end line is on the progress board.')],
+    }
+  },
+  get pinTop() {
+    return {
+      tip: L('위 세션이 고정이면 그 아래 세션 고정은 풉니다', 'When a session above is pinned, sessions below it stay unpinned'),
+      lines: [
+        L('위 세션이 고정돼 있으면 새 자식 세션을 저절로 고정하지 않습니다.', "If a session above is pinned, new child sessions aren't pinned automatically."),
+        L('세션을 고정하거나 풀거나 끝내기 · 보관하면 그 아래 세션의 고정을 누가 붙였든 모두 풉니다.', 'Pinning, unpinning, ending or archiving a session unpins every session below it, whoever pinned them.'),
+        L('사이드바에서 손으로 바꾼 고정도 따라갑니다 — 권한 무시 세션 하나가 창에 열려 있을 때.', 'Pins you change by hand in the sidebar are followed too — while a Bypass session is open in a window.'),
+        L('켜는 순간 지금 위가 고정된 세션의 고정을 한 번 정리합니다.', 'Turning it on clears, once, the pins of sessions whose session above is pinned.'),
+      ],
     }
   },
   get autoGroup() {
@@ -773,7 +786,7 @@ const SET_HELP: Record<'display' | 'advisor' | 'autoPin' | 'autoUnpin' | 'autoGr
 const PEER_APP_ONLY = () => `${APP_ONLY_SET()}.`
 
 /** [설정] 새 자식 세션 스위치 key — 누름은 register.tsx ui.message 로 온다(입력창 위 줄 아홉과 같은 앞머리, 칸 이름과 안 겹치게) */
-export const AUTO_SWITCH = { pin: `${QUICK_SWITCH}auto-pin`, detach: `${QUICK_SWITCH}auto-detach`, unpin: `${QUICK_SWITCH}auto-unpin`, group: `${QUICK_SWITCH}auto-group`, ultra: `${QUICK_SWITCH}first-ultra` } as const
+export const AUTO_SWITCH = { pin: `${QUICK_SWITCH}auto-pin`, detach: `${QUICK_SWITCH}auto-detach`, unpin: `${QUICK_SWITCH}auto-unpin`, pinTop: `${QUICK_SWITCH}pin-top`, group: `${QUICK_SWITCH}auto-group`, ultra: `${QUICK_SWITCH}first-ultra` } as const
 /** 「고정 · 보관」 칸 상태 스위치 key(0.1.29 ② F1 — 고정 · Remote Control · 끝남 표시) — 누름은 register.tsx ui.message 로 온다. 노트 panel.md#manage */
 export const MGR_SWITCH = { pin: `${QUICK_SWITCH}mgr-pin`, remote: `${QUICK_SWITCH}mgr-remote`, end: `${QUICK_SWITCH}mgr-end` } as const
 /** [설정] 「보낸 세션 관계 알리기」 스위치 key(0.1.20) — 누름은 register.tsx ui.message 로 온다 */
@@ -3211,6 +3224,7 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
           ...withLines('k', [
           setRow('autopin', 'es-set-autopin', L('저절로 고정', 'Pin automatically'), sw(AUTO_SWITCH.pin, v.settings.autoPin, on => acts.pickAutoPin(on)), SET_HELP.autoPin),
           setRow('autounpin', 'es-set-autounpin', L('끝나면 고정 풀기', 'Unpin when done'), sw(AUTO_SWITCH.unpin, v.settings.autoUnpin, on => acts.pickAutoUnpin(on)), SET_HELP.autoUnpin),
+          setRow('pintop', 'es-set-pintop', L('고정은 위 세션만', 'Pin only the top session'), sw(AUTO_SWITCH.pinTop, v.settings.pinTop === true, on => acts.pickPinTop?.(on)), SET_HELP.pinTop),
           setRow('autogroup', 'es-set-autogroup', L('사이드바 그룹으로 묶기', 'Group in the sidebar'), sw(AUTO_SWITCH.group, v.settings.autoGroup, on => acts.pickAutoGroup(on)), SET_HELP.autoGroup),
           setRow('autodetach', 'es-set-autodetach', L('저절로 떼어 내기', 'Detach automatically'), sw(AUTO_SWITCH.detach, v.settings.autoDetach, on => acts.pickAutoDetach(on)), SET_HELP.autoDetach),
           setRow('firstultra', 'es-set-firstultra', L('첫 글에 ultrathink', 'ultrathink in the first message'), sw(AUTO_SWITCH.ultra, v.settings.firstUltra, on => acts.pickFirstUltra(on)), SET_HELP.firstUltra),
