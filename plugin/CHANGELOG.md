@@ -4,6 +4,11 @@ All notable changes to easy-session. Versions follow [Semantic Versioning](https
 
 **Update:** send Claude `Update this plugin: easy-session (claude plugin marketplace update easy-session, then claude plugin update easy-session@easy-session)`, or run those two lines in a shell, then restart Claude — see [Update](README.md#update).
 
+## [0.1.37] — 2026-12-05
+
+### Added
+- **What one advisor call costs** — the advisor chip above the input adds an estimate for one call with the advisor model you picked: *2× · $3.10 · ~$1.37 per call*. With no calls yet it shows only *~$1.37 per call*. The advisor reads the whole conversation without the cache every time it's called, so one call costs more as the context grows. easy-compact (2.2.0 or later) works it out from the current context — reading it uncached plus about 10k tokens of answer — and hovering shows how. It isn't shown when the advisor doesn't apply to this session's model. Without easy-compact, or before 2.2.0, nothing changes.
+
 ## [0.1.36] — 2026-12-03
 
 ### Added

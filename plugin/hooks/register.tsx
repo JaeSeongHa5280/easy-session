@@ -6,7 +6,7 @@
 import { atom, read, update } from 'claude-code'
 import type { CommandInfo, EngineInterface, FsEntry, Register } from 'claude-code'
 
-import type { AdvisorCall, AdvisorShare, AdvisorUse, BoardFile, ChangeGroup, CleanScan, EndRecord, EndedKid, LowerJob, MatchAsk, OpenRow, OutItem, RegistryEntry, RelayFound, RelayMark, RelayPending, HeldBox, HeldReport, NavNode, PanelUi, PlanKind, PreAsk, SendKind, SessionMeta, StoredPlan, TreeLinks, UpdateState } from '../types'
+import type { AdvisorCall, AdvisorOnce, AdvisorShare, AdvisorUse, BoardFile, ChangeGroup, CleanScan, EndRecord, EndedKid, LowerJob, MatchAsk, OpenRow, OutItem, RegistryEntry, RelayFound, RelayMark, RelayPending, HeldBox, HeldReport, NavNode, PanelUi, PlanKind, PreAsk, SendKind, SessionMeta, StoredPlan, TreeLinks, UpdateState } from '../types'
 import type { AdvisorPose } from './advisor-char'
 import { ADVISORS, advisorAlias, advisorKeptToast, advisorToast, readAdvisorAnswer } from './advisor-say'
 import {
@@ -37,6 +37,7 @@ import {
   pinWhyOf,
   scopeOf,
   parseAdvisorCalls,
+  parseAdvisorOnce,
   parseAdvisorShare,
   parseBoard,
   parseContextReport,
@@ -2610,6 +2611,11 @@ async function advisorShare($: EngineInterface): Promise<AdvisorShare | null> {
   return path ? $.fs.read(path).then(parseAdvisorShare, () => null) : null
 }
 
+async function advisorOnce($: EngineInterface): Promise<AdvisorOnce | null> {
+  const path = await advisorShareFile($)
+  return path ? $.fs.read(path.replace(/\.json$/, '.once.json')).then(parseAdvisorOnce, () => null) : null
+}
+
 /** 입력창 위 advisor 칸의 횟수 — 이지 컴팩트 공용 파일이 있으면 그 값(결과까지 온 것 · 하위 에이전트 포함), 없으면 이 세션이 센 값. 「이 세션」 칸 머리도 이 값 */
 const advisorCountOf = (use: AdvisorUse, share: AdvisorShare | null): number => share?.n ?? use.n
 
@@ -2702,10 +2708,19 @@ async function advisorMarkOf($: EngineInterface, value: string, self: SessionMet
     count > 0
       ? L(`이 세션에서 ${count}번 불림(하위 에이전트 포함)${usd} · ${agoText(lastAt, now)}`, `called ${count === 1 ? 'once' : `${count} times`} in this session (subagents included)${usd} · ${agoText(lastAt, now)}`)
       : L('이 세션에서 아직 안 불림', 'not called in this session yet')
+  const onceInfo = applies ? await advisorOnce($) : null
+  const once = onceInfo?.usd[advisorAlias(value)] ?? null
+  const onceTip =
+    once !== null && onceInfo !== null
+      ? L(
+          ` · 한 번 부르면 약 $${once.toFixed(2)}(지금 컨텍스트 ${Math.round(onceInfo.ctx / 1000)}k 를 캐시 없이 읽고 답 약 1만 토큰 — 이지 컴팩트 셈)`,
+          ` · about $${once.toFixed(2)} per call (reads the ${Math.round(onceInfo.ctx / 1000)}k context without cache, plus about 10k tokens of reply — easy-compact)`,
+        )
+      : ''
   const tip = applies
-    ? L(`advisor 켜짐 · ${used}`, `Advisor on · ${used}`)
+    ? L(`advisor 켜짐 · ${used}${onceTip}`, `Advisor on · ${used}${onceTip}`)
     : L(`이 세션 메인 모델이 더 세서 메인엔 안 걸림 · 하위 에이전트는 부를 수 있음${count > 0 ? ` · ${used}` : ''}`, `This session's main model is stronger, so it doesn't apply to the main · subagents can call it${count > 0 ? ` · ${used}` : ''}`)
-  return { pose, count, usd: share?.usd ?? null, tip, isMoving: pose === 'adv' && turnAt !== null && now - turnAt < ADV_MOTION_MS }
+  return { pose, count, usd: share?.usd ?? null, once, tip, isMoving: pose === 'adv' && turnAt !== null && now - turnAt < ADV_MOTION_MS }
 }
 
 function fableActs($: EngineInterface): FableActs {

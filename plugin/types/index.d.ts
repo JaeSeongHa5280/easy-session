@@ -173,6 +173,8 @@ export type BoardFile = { path: string; seen: string[] }
 
 /** advisor 공용 파일(이지 컴팩트가 씀) — <설정 폴더>/plugins/data/advisor-use/<엔진 세션 id>.json. 노트 meta.md#parseAdvisorShare */
 export type AdvisorShare = { n: number; usd: number; at: number }
+/** advisor 한 번 값 어림(이지 컴팩트가 씀) — 같은 폴더의 <엔진 세션 id>.once.json. usd = 별칭(sonnet · opus · fable) → 달러, ctx = 셈에 쓴 컨텍스트. 노트 meta.md#parseAdvisorOnce */
+export type AdvisorOnce = { ctx: number; usd: Record<string, number>; at: number }
 
 /** 앱 묶음 하나 — spawnedFrom 을 따라 맨 위 세션까지 */
 export type Family = {

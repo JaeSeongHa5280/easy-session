@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.1.36-4c9be8" alt="버전 0.1.36">
+  <img src="https://img.shields.io/badge/version-0.1.37-4c9be8" alt="버전 0.1.37">
   <img src="https://img.shields.io/badge/Claude_Code-plugin-D97757" alt="Claude Code 플러그인">
   <img src="https://img.shields.io/badge/tested_on-Claude_Code_2.1.330-4c9be8" alt="Claude Code 2.1.330 에서 시험">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT 라이선스">
@@ -113,6 +113,10 @@ claude plugin uninstall easy-session@easy-session
 `~/.claude` 에 clone 하거나 `settings.json` 을 고친 것이 없어 이것으로 끝입니다.
 
 </details>
+
+## 0.1.37 에서 바뀐 것
+
+- **advisor 한 번 값** — 입력창 위 advisor 칸이 고른 advisor 모델로 한 번 부를 때의 어림 값을 붙입니다(*2번 · $3.10 · 한 번 약 $1.37*). advisor 는 부를 때마다 대화 전체를 캐시 없이 읽습니다. 값은 easy-compact 2.2.0 이상이 있을 때 그 셈으로 보입니다.
 
 ## 0.1.36 에서 바뀐 것
 

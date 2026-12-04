@@ -1,4 +1,4 @@
-import type { AdvisorCall, AdvisorShare, BoardFile, ContextInfo, DraftSignal, EndRecord, Family, FamilyRow, HeldBox, HeldReport, HeldSeen, OpenRow, OutItem, OutsideEntry, PeerRel, PeerSender, QueuedNote, Receipt, RegistryEntry, RelayFound, RelayMark, RelayPending, RelayWay, ReportState, RulesTurn, SendKind, SendPlace, SentKindItem, SentRow, SentState, SessionMeta, TreeLinks } from '../types'
+import type { AdvisorCall, AdvisorOnce, AdvisorShare, BoardFile, ContextInfo, DraftSignal, EndRecord, Family, FamilyRow, HeldBox, HeldReport, HeldSeen, OpenRow, OutItem, OutsideEntry, PeerRel, PeerSender, QueuedNote, Receipt, RegistryEntry, RelayFound, RelayMark, RelayPending, RelayWay, ReportState, RulesTurn, SendKind, SendPlace, SentKindItem, SentRow, SentState, SessionMeta, TreeLinks } from '../types'
 import { L } from './i18n'
 
 export const INDEX_FILE = 'archived-sessions.idx'
@@ -565,6 +565,23 @@ export function parseAdvisorShare(text: string): AdvisorShare | null {
     const usd = num(j?.usd)
     if (j?.v !== 1 || n === null || usd === null || n < 0 || usd < 0) return null
     return { n, usd, at: num(j.at) ?? 0 }
+  } catch {
+    return null
+  }
+}
+
+export function parseAdvisorOnce(text: string): AdvisorOnce | null {
+  try {
+    const j = obj(JSON.parse(text))
+    const ctx = num(j?.ctx)
+    const raw = obj(j?.usd)
+    if (j?.v !== 1 || ctx === null || ctx <= 0 || raw === null) return null
+    const usd: Record<string, number> = {}
+    for (const [k, v] of Object.entries(raw)) {
+      const x = num(v)
+      if (x !== null && x >= 0) usd[k] = x
+    }
+    return Object.keys(usd).length === 0 ? null : { ctx, usd, at: num(j.at) ?? 0 }
   } catch {
     return null
   }

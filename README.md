@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.1.36-4c9be8" alt="Version 0.1.36">
+  <img src="https://img.shields.io/badge/version-0.1.37-4c9be8" alt="Version 0.1.37">
   <img src="https://img.shields.io/badge/Claude_Code-plugin-D97757" alt="Claude Code plugin">
   <img src="https://img.shields.io/badge/tested_on-Claude_Code_2.1.330-4c9be8" alt="Tested on Claude Code 2.1.330">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license">
@@ -113,6 +113,10 @@ claude plugin uninstall easy-session@easy-session
 No cloning into `~/.claude` and no `settings.json` edits are involved.
 
 </details>
+
+## What's new in 0.1.37
+
+- **What one advisor call costs** — the advisor chip above the input adds an estimate for one call with the advisor model you picked (*2× · $3.10 · ~$1.37 per call*). The advisor reads the whole conversation without the cache every time it's called. The value shows when easy-compact 2.2.0 or later is installed, from its numbers.
 
 ## What's new in 0.1.36
 

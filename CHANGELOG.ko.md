@@ -4,6 +4,11 @@ easy-session 의 버전마다 바뀐 것입니다. 버전 번호는 [유의적 �
 
 **업데이트 받기:** Claude 에게 `이 플러그인 업데이트해줘: easy-session (claude plugin marketplace update easy-session 후 claude plugin update easy-session@easy-session)` 를 보내거나 셸에서 그 두 줄을 친 뒤 Claude 를 다시 켜세요 — [업데이트 받기](README.ko.md#업데이트-받기) 참고.
 
+## [0.1.37] — 2026-12-05
+
+### 새로 생김
+- **advisor 한 번 값** — 입력창 위 advisor 칸이 고른 advisor 모델로 한 번 부를 때의 어림 값을 숫자 뒤에 붙입니다: *2번 · $3.10 · 한 번 약 $1.37*. 안 불렀으면 *한 번 약 $1.37* 만 보입니다. advisor 는 부를 때마다 대화 전체를 캐시 없이 읽습니다. 그래서 컨텍스트가 클수록 한 번 값이 커집니다. 값은 easy-compact(2.2.0 부터)가 지금 컨텍스트로 셉니다 — 캐시 없이 읽는 값 + 답 약 1만 토큰. 마우스를 올리면 셈의 까닭이 보입니다. advisor 가 이 세션의 모델에 안 걸릴 때는 붙이지 않습니다. easy-compact 가 없거나 2.2.0 전이면 전과 같습니다.
+
 ## [0.1.36] — 2026-12-03
 
 ### 새로 생김

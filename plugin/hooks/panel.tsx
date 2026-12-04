@@ -15,7 +15,7 @@ import { fitCells, textCh } from './tree'
 type Ui = ReturnType<EngineInterface['ui']['resolve']>
 
 /** advisor 그림 — advisor 가 켜졌을 때만(꺼짐이면 null). usd = 이지 컴팩트 공용 파일의 금액(없으면 null — 횟수만). 노트 panel.md#advisorChar */
-export type AdvisorMark = { pose: AdvisorPose; count: number; usd: number | null; tip: string; isMoving: boolean }
+export type AdvisorMark = { pose: AdvisorPose; count: number; usd: number | null; once: number | null; tip: string; isMoving: boolean }
 
 /**
  * 「이 세션」 advisor 칸(0.1.13) — count 는 입력창 위 advisor 칸과 같은 값, tip 은 머리 마우스 올림 글(금액은 이지 컴팩트 값이 있을 때만),
@@ -3987,8 +3987,14 @@ function advisorFigure(ui: Ui, key: string, m: AdvisorMark) {
   )
 }
 
-/** 드롭다운 뒤 숫자 글 「N번 · $X」 — 무엇의 값인지는 바로 앞 「advisor」가, 이 세션 몫인 것은 띠 자리가 말한다(0.1.7 뒤 사용자 「이 세션」 뺌 — 노트 panel.md#advisorChar) */
-export const advisorCountText = (m: Pick<AdvisorMark, 'count' | 'usd'>) => `${L(`${m.count}번`, `${m.count}×`)}${m.usd !== null ? ` · $${m.usd.toFixed(2)}` : ''}`
+/** 드롭다운 뒤 숫자 글 「N번 · $X · 한 번 약 $Y」 — 무엇의 값인지는 바로 앞 「advisor」가, 이 세션 몫인 것은 띠 자리가 말한다(0.1.7 뒤 사용자 「이 세션」 뺌 — 노트 panel.md#advisorChar). 한 번 값은 이지 컴팩트 셈이 있을 때만, 안 불렀으면 그것만 */
+export const advisorCountText = (m: Pick<AdvisorMark, 'count' | 'usd'> & { once?: number | null }) =>
+  [
+    m.count > 0 ? `${L(`${m.count}번`, `${m.count}×`)}${m.usd !== null ? ` · $${m.usd.toFixed(2)}` : ''}` : '',
+    typeof m.once === 'number' ? L(`한 번 약 $${m.once.toFixed(2)}`, `~$${m.once.toFixed(2)} per call`) : '',
+  ]
+    .filter(t => t !== '')
+    .join(' · ')
 
 function advisorCount(ui: Ui, key: string, m: AdvisorMark) {
   const { Box, Text } = ui
@@ -4133,7 +4139,7 @@ export function drawQuickRow(ui: Ui, q: QuickView, acts: QuickActs, look: PanelL
             isLocked ? lockTip('advisor') : L('세션마다 따로 걸립니다 · 기본값은 입력칸에 /advisor 를 쳐서', 'Set per session · for the default, type /advisor'),
             sideAt(textCh(`advisor ${acts.advisor.value}`) + 4),
           )}
-          {mk && mk.count > 0 ? advisorCount(ui, 'es-q-adv-count', mk) : null}
+          {mk && (mk.count > 0 || typeof mk.once === 'number') ? advisorCount(ui, 'es-q-adv-count', mk) : null}
         </Box>
       ) : null}
       {has('display') || acts.send ? <Box key="es-q-gap" flexGrow={1} /> : null}
