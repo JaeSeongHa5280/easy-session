@@ -25,6 +25,8 @@ export type AdvisorCall = {
   output: number | null
   model: string | null
   kind: string
+  /** 오류 결과의 까닭(error_code — 0.1.38 M5, 옛 출력엔 없음) */
+  code?: string | null
   isAgent: boolean
   doing: string | null
   tools: readonly string[]
@@ -273,7 +275,7 @@ export type PanelUi = {
   draft: string
   folds: string[]
   /** 묻는 중 — 끝내기 · 보관 · 휴지통 · 0.1.31 8c [모두 거절](모아 둔 메시지 칸 맨 위 — 한 번 묻고 지움) */
-  ask: 'end' | 'archive' | 'trash' | 'rejectAll' | null
+  ask: 'end' | 'archive' | 'trash' | 'rejectAll' | 'indep' | 'indepClose' | null
   /** 0.1.31 ⑧ 보관 · 끝내기 전 남은 메시지 묻기(누를 때 센 값 — 그릴 때 파일을 안 읽는다). ⑦ 정리는 붙은 세션도. 없으면 null */
   pre?: PreAsk | null
   /** 0.1.31 8b ⓐ 패널 [보내기]가 막히는 칸(받는 쪽 권한 무시 · plan, 이 세션 그 밖)일 때 보낼 칸 자리의 고르기(누를 때 센 값). 없으면 null */
@@ -283,6 +285,12 @@ export type PanelUi = {
   /** 0.1.34 L1 보낼 글 칸의 갈래 고르기 — 없으면 알림. 보내거나 닫으면 알림으로 돌아간다 */
   sendKind?: SendKind
 }
+
+/** 새 세션 열기 관계(0.1.38 M6) — 자식 · 형제(위 세션이 대신 엶) · 인계 · 독립(맨 위). 노트 register.md#openRel */
+export type OpenKind = 'child' | 'sibling' | 'handoff' | 'indep'
+
+/** 열기 관계 띠 카드 — kinds = 고를 수 있는 것, best = 추천(주 단추), up = 위 세션(형제를 고를 수 있을 때), isEnded = 이 세션에 끝남 기록 */
+export type OpenCard = { title: string; kinds: OpenKind[]; best: OpenKind; up: string | null; upName: string | null; isEnded: boolean }
 
 /** 8b ⓐ 고르기 재료 — text = 보낼 글, busy = 받는 곳이 일하는 중(엔진 등록부), isOwnKid = 이 세션이 연 하위(앱 부모), confirm = 남의 세션 내리기 한 번 더 묻는 중. 노트 register.md#modeMatch */
 export type MatchAsk = { id: string; text: string; fromMode: string; toMode: string; busy: boolean; isOwnKid: boolean; confirm: boolean }
@@ -334,6 +342,10 @@ declare module 'claude-code' {
       isOpen: boolean
       /** advisor 를 fable 로 켤지 묻는 카드를 입력창 위 띠에 띄웠는가 — [켜기] · ✕ · 다른 값 고르기로 닫는다 */
       fableAsk: boolean
+      /** 새 세션 열기 관계를 묻는 띠 카드(0.1.38 M6) — 훅이 판 기다림으로 멈춘 동안만. 노트 register.md#openRel */
+      openAsk: OpenCard | null
+      /** 「이 세션을 독립으로」 확인 카드를 띠에 띄웠는가(0.1.38 M7). 노트 register.md#indep */
+      indepAsk: boolean
       /** 이 세션이 본 요금 갈래 — 구독 창을 한 번 보면 'sub' 로 남는다(노트 register.md#plan) */
       plan: PlanKind | null
       /** 이 세션에서 advisor 가 불린 수 · 마지막 때 — null 은 저장 파일을 아직 안 읽음(노트 register.md#advisorUse) */

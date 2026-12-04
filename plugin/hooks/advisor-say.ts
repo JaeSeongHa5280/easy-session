@@ -59,3 +59,44 @@ export function advisorKeptToast(text: string, isBack: boolean, value: string): 
     ? L(`${m} ${josa(m, '으로', '로')} 바꿀 수 없습니다 — 이 대화는 ${a.kept} ${josa(a.kept, '으로', '로')} 묶여 있어 /compact 나 /clear 뒤에 바꿀 수 있습니다`, `Can't switch to ${m} — this conversation is tied to ${a.kept}; you can switch after /compact or /clear`)
     : L(`${m} ${josa(m, '으로', '로')} 지금은 바꿀 수 없습니다 — /compact 나 /clear 뒤에 바꿀 수 있습니다`, `Can't switch to ${m} now — you can switch after /compact or /clear`)
 }
+
+export function advisorWhy(code: string | null | undefined): string {
+  switch (code) {
+    case 'too_many_requests':
+      return L('한도', 'rate limit')
+    case 'overloaded':
+      return L('과부하', 'overloaded')
+    case 'execution_time_exceeded':
+      return L('시간 초과', 'timed out')
+    case 'max_uses_exceeded':
+      return L('횟수 다 씀', 'uses spent')
+    case 'prompt_too_long':
+      return L('너무 김', 'too long')
+    case 'unavailable':
+      return L('못 씀', 'unavailable')
+    default:
+      return ''
+  }
+}
+
+/** API 꼴 메시지(`$.session.messages({ as: 'api' })`)에서 advisor 오류 결과의 코드만 — 블록 꼴은 기록으로 잼({ type: 'advisor_tool_result', content: { type: 'advisor_tool_result_error', error_code } }) */
+export function advisorErrorCodes(messages: unknown): string[] {
+  const out: string[] = []
+  if (!Array.isArray(messages)) return out
+  for (const m of messages) {
+    const content = (m as { content?: unknown } | null)?.content
+    if (!Array.isArray(content)) continue
+    for (const b of content) {
+      const c = (b as { type?: unknown; content?: { type?: unknown; error_code?: unknown } } | null) ?? null
+      if (c?.type === 'advisor_tool_result' && c.content?.type === 'advisor_tool_result_error') out.push(typeof c.content.error_code === 'string' ? c.content.error_code : 'unknown')
+    }
+  }
+  return out
+}
+
+/** 한도 알림(세션에 한 번) — 저절로 바꾸지 않는다(모델 고르기는 사용자 몫) */
+export const ADVISOR_LIMIT_TOAST = (model: string): string =>
+  L(
+    `advisor(${model})가 한도에 걸려 조언 없이 진행 중입니다 — 입력창 위 advisor 칸에서 opus 로 바꾸거나 끌 수 있습니다`,
+    `The advisor (${model}) hit its rate limit, so Claude is going on without advice — switch it to opus or turn it off in the advisor chip above the prompt`,
+  )

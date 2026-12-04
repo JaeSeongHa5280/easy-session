@@ -8,7 +8,7 @@ import type { CommandInfo, EngineInterface, FsEntry, Register } from 'claude-cod
 
 import type { AdvisorCall, AdvisorOnce, AdvisorShare, AdvisorUse, BoardFile, ChangeGroup, CleanScan, EndRecord, EndedKid, LowerJob, MatchAsk, OpenRow, OutItem, RegistryEntry, RelayFound, RelayMark, RelayPending, HeldBox, HeldReport, NavNode, PanelUi, PlanKind, PreAsk, SendKind, SessionMeta, StoredPlan, TreeLinks, UpdateState } from '../types'
 import type { AdvisorPose } from './advisor-char'
-import { ADVISORS, advisorAlias, advisorKeptToast, advisorToast, readAdvisorAnswer } from './advisor-say'
+import { ADVISORS, ADVISOR_LIMIT_TOAST, advisorAlias, advisorErrorCodes, advisorKeptToast, advisorToast, readAdvisorAnswer } from './advisor-say'
 import {
   asObj,
   jsonOf,
@@ -150,7 +150,7 @@ import {
   kindOfText,
 } from './meta'
 import type { AppFolder, LeftMsgs, PinWhy, SentItem, SessionRole } from './meta'
-import { ADV_FOLD, AUTO_SWITCH, COMPOSE_AT, DESKTOP_LOOK, MD_LOCK_SWITCH, MENTION_SWITCH, MGR_SWITCH, PEER_SWITCH, QUICK_ITEMS, RULES_SWITCH, QUICK_SWITCH, SEND_MAIN, SEND_MISS, SEND_NONE, TOOL_START, bareTitle, compactWins, drawFableAsk, drawPanel, drawPanelBare, drawQuickRow, josa, sendPad, shortTitle } from './panel'
+import { ADV_FOLD, AUTO_SWITCH, COMPOSE_AT, DESKTOP_LOOK, MD_LOCK_SWITCH, MENTION_SWITCH, MGR_SWITCH, NAMES_SWITCH, PEER_SWITCH, QUICK_ITEMS, RULES_SWITCH, QUICK_SWITCH, SEND_MAIN, SEND_MISS, SEND_NONE, TOOL_START, bareTitle, compactWins, drawFableAsk, drawPanel, drawPanelBare, drawQuickRow, josa, sendPad, shortTitle } from './panel'
 import type { AdvisorLog, AdvisorMark, Choice, FableActs, HeldPick, MdLockView, PanelActs, PanelLook, PanelView, QuickActs, QuickItem, QuickView, SendActs, SlashCmd, UpdView } from './panel'
 import { changeRange, changelogItems, changelogVersionsBetween, installedFrom, isFolderMarket, isMarketName, marketVersionOf, pluginDataId, syncedFrom, updateAskText, versionGt } from './paths'
 import { L, bothLangs, isKorean, lang, plural, setLang } from './i18n'
@@ -160,6 +160,10 @@ import { CLEAN_ASK, CLEAN_TOP, HANDOFF_ASK, MERGE_ASK, REPORT_LINES, TITLE_FORM 
 import { PIN_TOP_KEY, askPinHelp, groupOwnTree, groupTree, pinTopOn, pinTopSweep, pinWhys, pinnedOver, regroupDetached, resetPinWatch, setPinWhy, sideInfo, takePinAsks, unpinUnder, watchPins } from './pin'
 import type { SideInfo } from './pin'
 import { fillsByFlex, hasVscode, isVscodeEntry, isVscodeSurface, lacksClient, padsPane, paneIsCondensed, pressesText, rainbowAsHex, toastsStack } from './vscode'
+import { OPEN_PANE, OPEN_REL_PREFIX, indepAct, indepAskOn, indepKid, openAsking, openCardOf, openPick, openRel, openTick, openTurnEnd, setIndepAsk } from './open'
+import type { OpenRel } from './open'
+import { drawIndepAsk, drawOpenAsk, drawOpenPane } from './open-card'
+import type { OpenKind } from '../types'
 
 const PANE = 'easy-session'
 
@@ -787,7 +791,7 @@ export async function refreshApp($: EngineInterface, isAll = false): Promise<Map
   return appMetas()
 }
 
-async function refreshEnded($: EngineInterface): Promise<Map<string, EndRecord>> {
+export async function refreshEnded($: EngineInterface): Promise<Map<string, EndRecord>> {
   const dir = `${await dataDir($)}/sessions`
   const list = await $.fs.list(dir).catch((): FsEntry[] => [])
   const onDisk = new Map(list.filter(f => f.kind === 'file' && isKeyFile(f.name)).map(f => [idOfFile(f.name), f.mtimeMs]))
@@ -895,14 +899,14 @@ async function setReportMode($: EngineInterface, value: string): Promise<void> {
 }
 
 // ── 오케 세션 트리 기록 — $.store 에 세션마다 열쇠(두 세션이 같이 눌러도 안 덮음). 노트: register.md#links ──────────────
-const OWNER_PREFIX = 'owner:'
+export const OWNER_PREFIX = 'owner:'
 const SUCC_PREFIX = 'succ:'
 const ORCHE_PREFIX = 'orche:'
-const HANDOFF_PREFIX = 'handoff:'
+export const HANDOFF_PREFIX = 'handoff:'
 /** 주인 고르기의 「앱 관계대로」(덮어쓰기 지움) */
 const APP_OWNER = 'app'
 /** 인계 대기 — 단추를 누른 뒤 이 세션이 연 첫 세션 하나만, 이 시간 안에 */
-const HANDOFF_MS = 30 * 60_000
+export const HANDOFF_MS = 30 * 60_000
 
 export async function storeLinks($: EngineInterface): Promise<TreeLinks> {
   const owners = new Map<string, string>()
@@ -1756,6 +1760,7 @@ async function loadPanelView($: EngineInterface, pu: PanelUi, surface?: string):
     adopt: s.isApp && orche.has(s.selfId) ? adoptRows(tree, s.selfId, { selfId: s.selfId, now, ended, orche, pinWhy }) : [],
     settings: {
       quick: await quickItemsOf($),
+      names: await namesOn($),
       display: displayChoice(await displayOf($)),
       lang: await langChoice($),
       advisor: advisorChoice(advisor),
@@ -2576,6 +2581,16 @@ async function useOf($: EngineInterface): Promise<AdvisorUse> {
   return (await read($, advisorUse)) ?? (await savedUse($))
 }
 
+const advCheck = new Set<string>()
+let advLimitSaid = false
+async function advisorFailCheck($: EngineInterface, agentId: string | undefined): Promise<void> {
+  if (!advCheck.delete(agentId ?? '') || advLimitSaid) return
+  const got = await $.session.messages({ as: 'api', last: 2, ...(agentId ? { agentId } : {}) })
+  if ('deny' in got || !advisorErrorCodes(got).includes('too_many_requests')) return
+  advLimitSaid = true
+  toast($, ADVISOR_LIMIT_TOAST(await advisorOf($)))
+}
+
 // 메인 요청 모델도 여기서 적는다
 async function noteStep(
   $: EngineInterface,
@@ -2586,6 +2601,7 @@ async function noteStep(
   if (agentId === undefined && (await read($, mainModel)) !== model) await update($, mainModel, () => model)
   const n = (uses ?? []).filter(u => u.name === 'advisor' && typeof u.endedAt === 'number').length
   if (n === 0) return
+  advCheck.add(agentId ?? '')
   const base = await useOf($)
   const now = await $.clock.now()
   await update($, advisorUse, u => ({ n: (u ?? base).n + n, lastAt: now }))
@@ -2703,7 +2719,8 @@ async function advisorMarkOf($: EngineInterface, value: string, self: SessionMet
   const now = await $.clock.now()
   const pose: AdvisorPose = !applies ? 'sleep' : turnAt !== null ? 'adv' : 'on'
   const lastAt = use.lastAt ?? (share && share.at > 0 ? share.at : null)
-  const usd = share ? ` · $${share.usd.toFixed(2)}${L('(이지 컴팩트 셈)', ' (easy-compact)')}` : ''
+  const fails = advLog.calls?.filter(c => c.kind.includes('error')).length ?? 0
+  const usd = `${fails > 0 ? L(` · 실패 ${fails} 포함`, ` · ${fails} failed`) : ''}${share ? ` · $${share.usd.toFixed(2)}${L('(이지 컴팩트 셈)', ' (easy-compact)')}` : ''}`
   const used =
     count > 0
       ? L(`이 세션에서 ${count}번 불림(하위 에이전트 포함)${usd} · ${agoText(lastAt, now)}`, `called ${count === 1 ? 'once' : `${count} times`} in this session (subagents included)${usd} · ${agoText(lastAt, now)}`)
@@ -2816,7 +2833,7 @@ const firstLine = (text: string): string => fitCells(text.split('\n')[0] ?? '', 
 type AskResult = 'filled' | 'removed' | 'failed'
 
 // ultrathink 처럼 같은 글이 이미 입력칸에 있으면 그 글(과 넣을 때 앞에 띄운 줄)만 빼고 쓰던 글은 남긴다(0.1.10 — 사용자 11-04)
-async function ask($: EngineInterface, text: string | readonly string[], said = ''): Promise<AskResult> {
+export async function ask($: EngineInterface, text: string | readonly string[], said = ''): Promise<AskResult> {
   const forms = typeof text === 'string' ? [text] : text
   const cur = (await $.prompt.read().catch(() => null))?.text ?? ''
   const hit = forms.map(t => ({ t, at: cur.indexOf(t) })).find(x => x.t !== '' && x.at >= 0)
@@ -3547,7 +3564,7 @@ async function takeOver($: EngineInterface, oldId: string, kid: Kid, bypass: boo
 }
 
 /** 새 세션 제목이 이 세션의 다음 차수인가 — 인계 */
-function isHandoffTitle(oldTitle: string | null | undefined, newTitle: string | null | undefined): boolean {
+export function isHandoffTitle(oldTitle: string | null | undefined, newTitle: string | null | undefined): boolean {
   return typeof oldTitle === 'string' && typeof newTitle === 'string' && isNextOrdinal(oldTitle, newTitle)
 }
 
@@ -3561,11 +3578,14 @@ async function takeOverAsKid($: EngineInterface): Promise<void> {
   const old = oldId ? metas.get(oldId) : undefined
   if (!me || !oldId || !old || old.isArchived || !isHandoffTitle(old.title, me.title)) return
   if ((await $.store.get(`${SUCC_PREFIX}${oldId}`).catch(() => undefined)) !== undefined) return
+  const rel = await $.store.get(`${OPEN_REL_PREFIX}${selfId}`).catch(() => undefined)
+  if (rel !== undefined && rel !== 'handoff') return
   await takeOver($, oldId, { id: selfId, group: null, title: me.title }, await isBypass($), selfId)
 }
 
 // 확인 → 떼기 → 원래 그룹 → 고정, 저절로 고정만이면 고정 → 고정 이유 「곁가지」, 그다음 사이드바 그룹으로(설정)
-async function newChild($: EngineInterface, text: string): Promise<void> {
+// 0.1.38 M6: rel = 열기 전에 고른 관계(null = 묻지 않은 길 — 옛 꼴). 독립이면 결과 덧글(Claude 가 뗄 일)을 돌려줄 수 있다 — 노트 register.md#openRel
+async function newChild($: EngineInterface, text: string, rel: OpenKind | null = null): Promise<string | void> {
   const selfId = await selfAppId($)
   if (!selfId) return
   // 결과 글의 「session_id: local_…」 를 먼저 — 글에 다른 세션 id 가 섞여도(연결 목록 등) 그쪽을 안 집게
@@ -3576,11 +3596,13 @@ async function newChild($: EngineInterface, text: string): Promise<void> {
   // 인계를 알아보려면 새 세션 제목이 있어야 해서 늘 앱에 묻는다(세션 하나에 한 번 — 떼기 확인과 같은 부름)
   const kid = await verifyKid($, ids, selfId)
   const marked = await takeHandoff($, selfId)
-  const handoff = marked || isHandoffTitle((await refreshApp($)).get(selfId)?.title, kid?.title)
+  const handoff = rel === 'handoff' || (rel === null && (marked || isHandoffTitle((await refreshApp($)).get(selfId)?.title, kid?.title)))
   if (handoff) {
     await takeOver($, selfId, kid ?? { id: ids[0]!, group: null, title: null }, bypass)
     return
   }
+  if (rel === 'indep') return (await indepKid($, kid?.id ?? ids[0]!)) ?? undefined
+  if (rel !== null && kid) await $.store.set(`${OPEN_REL_PREFIX}${kid.id}`, rel)
   const detach = await autoDetachOn($)
   const pin = (await autoPinOn($)) && !(await pinnedOver($, selfId))
   if (!detach && !pin) {
@@ -4085,6 +4107,11 @@ function panelActs($: EngineInterface): PanelActs {
     pickDisplay: value => void setDisplay($, value),
     pickLang: value => void saveLang($, value === 'ko' || value === 'en' ? value : 'auto').catch(err => log($, `언어 고르기 실패 — ${String(err)}`)),
     pickQuick: (key, on) => void setQuickItem($, key, on),
+    pickNames: on => void setNames($, on),
+    indepGo: async pin => {
+      set(u => ({ ...u, ask: null }))
+      await indepAct($, pin)
+    },
     pickAdvisor: value => (isWorking ? refusePick($) : void setAdvisor($, value)),
     pickAutoPin: on => void setAutoPin($, on),
     pickAutoDetach: on => void setAutoDetach($, on),
@@ -4159,7 +4186,19 @@ async function quickActs($: EngineInterface, self: SessionMeta): Promise<QuickAc
     exportSession: () => exportAct($, self.id),
     advisor: { ...advisorChoice(advisor), pick: value => (isWorking ? refusePick($) : void setAdvisor($, value)), mark: await advisorMarkOf($, advisor, self) },
     isWorking,
+    indep: async () => setIndepAsk($, !(await indepAskOn($))),
+    names: await namesOn($),
+    toggleNames: async () => setNames($, !(await namesOn($))),
   }
+}
+
+const NAMES_KEY = 'chipNames'
+async function namesOn($: EngineInterface): Promise<boolean> {
+  return (await $.store.get(NAMES_KEY).catch(() => undefined)) !== 'off'
+}
+async function setNames($: EngineInterface, on: boolean): Promise<void> {
+  await $.store.set(NAMES_KEY, on ? 'on' : 'off')
+  await update($, appTick, n => n + 1)
 }
 
 let lastSig = ''
@@ -4324,6 +4363,7 @@ export const register: Register = on => {
     // 다른 세션이 앱 메타를 바꾸면 새 패널 · 아래 줄을 다시 그린다(노트 register.md#bumpTick)
     $.clock.every(3000, () => {
       void bumpTick($).catch(() => {})
+      void openTick($).catch(() => {})
     })
     $.clock.after(20_000, () => {
       void takeOverAsKid($).catch(err => log($, `새 세션 쪽 인계 실패 — ${String(err)}`))
@@ -4360,6 +4400,8 @@ export const register: Register = on => {
     if (e.agentId === undefined) {
       await update($, rulesTurn, t => ({ ...t, places: [], ok: [], allow: [], cold: [] })).catch(() => {})
       if (await read($, ultraTurn)) await update($, ultraTurn, () => false)
+      openTurnEnd()
+      await advisorFailCheck($, undefined).catch(err => log($, `advisor 한도 보기 실패 — ${String(err)}`))
       void finishRelay($, e).catch(err => log($, `끝 답 보내기 실패 — ${String(err)}`))
       await writeContextReport($, e.usage?.model ?? null).catch(err => log($, `컨텍스트 적기 실패 — ${String(err)}`))
       if (e.reason === 'answer' && !e.isAborted) await noteEnding($, e.answer ?? '').catch(err => log($, `끝난 듯 기록 실패 — ${String(err)}`))
@@ -4378,6 +4420,7 @@ export const register: Register = on => {
 
   // advisor 쓰임 · 메인 요청 모델: 응답 한 덩이가 끝난 결과에서 읽는다. 흐르는 조각은 손대지 않고 그대로 넘긴다(노트 register.md#advisorUse)
   on('turn.step', async function* ($, e, next) {
+    await advisorFailCheck($, e.agentId).catch(err => log($, `advisor 한도 보기 실패 — ${String(err)}`))
     const r = yield* next(e)
     await noteStep($, e.model, e.agentId, r.serverToolUses).catch(err => log($, `advisor 세기 실패 — ${String(err)}`))
     return r
@@ -4430,6 +4473,8 @@ export const register: Register = on => {
     }
     return next(e)
   }).catch(($, e, next) => next(e)) // 저장이 실패해도 닫기는 그대로 간다
+
+  on('ui.render', { component: 'Pane', requestId: OPEN_PANE }, async ($, e) => drawOpenPane($.ui.resolve(e)))
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const t0 = await $.clock.now().catch(() => 0)
@@ -4610,6 +4655,11 @@ export const register: Register = on => {
       await setSwitch($, PEER_REL_KEY, isOn)
       return { props: { on: isOn, disabled: false } }
     }
+    if (e.element === NAMES_SWITCH) {
+      const isOn = !(await namesOn($))
+      await setNames($, isOn)
+      return { props: { on: isOn, disabled: false } }
+    }
     const key = QUICK_ITEMS.find(x => `${QUICK_SWITCH}${x.key}` === e.element)?.key
     if (key === undefined) return next(e)
     const isOn = !(await quickItemsOf($)).has(key)
@@ -4629,6 +4679,8 @@ export const register: Register = on => {
     await read($, appTick)
     const isPaneOpen = await read($, isOpen)
     const isAsking = await read($, fableAsk)
+    const openCard = await openCardOf($)
+    const indepOn = await indepAskOn($)
     const got = await loadQuickView($, e.surface).catch(() => null)
     if (!got) return inner
     const ui = $.ui.resolve(e)
@@ -4639,6 +4691,8 @@ export const register: Register = on => {
       <Box key="es-above" flexDirection="column" rowGap={0.5}>
         {drawQuickRow(ui, got.q, { ...acts, note }, { ...DESKTOP_LOOK, isApp: got.isApp, rainbowHex: rainbowAsHex(e.surface), textPress: pressesText(e.surface), isText: e.surface === TERMINAL_SURFACE })}
         {isAsking ? drawFableAsk(ui, await planOf($), fableActs($)) : null}
+        {openCard ? drawOpenAsk(ui, openCard, v => void openPick($, v)) : null}
+        {indepOn && got.q.self.parent !== null ? drawIndepAsk(ui, got.q.self.isStarred, { pick: pin => indepAct($, pin), close: () => setIndepAsk($, false) }, 'band') : null}
         <Box key="es-above-line" height={0.06} backgroundColor="promptBorder" />
         {inner}
       </Box>
@@ -4696,6 +4750,7 @@ export const register: Register = on => {
 
   // 도구 막기: 화면이 태블릿 · 폰이면 고르기 카드 · 그림 위젯을 거절하고 Claude 에게 글로 물으라고 돌려준다 — 노트 register.md#toolBlock
   on('tool.call', { tool: 'AskUserQuestion' }, async ($, e, next) => {
+    if (isOwnCall(next) || openAsking()) return next(e)
     await ensureLang($).catch(() => {})
     const why = blockText(await displayOf($), 'AskUserQuestion')
     if (why !== null) return { deny: why }
@@ -4729,13 +4784,15 @@ export const register: Register = on => {
   // 첫 글에 ultrathink(설정 — 0.1.27): 켬이면 보내기 전에 입력 prompt 맨 앞에 낱말(MCP 도구 입력 고쳐 쓰기 — 헤드리스로 서버까지 닿음을 잼, 노트 register.md#firstUltra)
   on('tool.call', { tool: 'mcp__ccd_session__start_session' }, async ($, e, next) => {
     await ensureLang($).catch(() => {})
+    const rel: OpenRel = isOwnCall(next) ? { kind: null } : await openRel($, e as never).catch(err => (log($, `열기 관계 묻기 실패 — ${String(err)}`), { kind: null }))
+    if (rel.deny !== undefined) return { deny: rel.deny }
     const ultra = withFirstUltra((e as unknown as { prompt?: unknown }).prompt)
     const isUltra = ultra !== null && (await storeOn($, FIRST_ULTRA_KEY).catch(() => false))
     const r = await next(isUltra ? ({ ...e, prompt: ultra } as typeof e) : e)
     if (r.deny !== undefined || r.isError) return r
     // 모델이 읽는 결과 글(text)에 새 id 가 있다 — core 가 아닌 답엔 text 가 없어 결과 값을 본다
-    await newChild($, r.text ?? JSON.stringify(r.result ?? '')).catch(err => log($, `새 자식 세션 처리 실패 — ${String(err)}`))
-    return r
+    const note = await newChild($, r.text ?? JSON.stringify(r.result ?? ''), rel.kind).catch(err => log($, `새 자식 세션 처리 실패 — ${String(err)}`))
+    return typeof note === 'string' ? { ...r, context: [...(r.context ?? []), note] } : r
   })
   // 하던 일을 새 세션으로 넘길 때(hand_off_to_session)도 같은 스위치로 넘기는 글(remaining_plan) 맨 앞에 낱말.
   // [인계] 단추는 start_session 길이라 위 훅이 맡는다. 노트 register.md#firstUltra

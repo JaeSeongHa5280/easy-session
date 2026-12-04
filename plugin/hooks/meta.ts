@@ -603,6 +603,7 @@ export function parseAdvisorCalls(text: string): AdvisorCall[] | null {
         output: num(c.output),
         model: typeof c.model === 'string' ? c.model : null,
         kind: typeof c.kind === 'string' ? c.kind : 'unknown',
+        code: typeof c.code === 'string' ? c.code : null,
         isAgent: c.isAgent === true,
         doing: typeof c.doing === 'string' ? c.doing : null,
         tools: Array.isArray(c.tools) ? c.tools.filter((t): t is string => typeof t === 'string') : [],

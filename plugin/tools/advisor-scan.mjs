@@ -92,12 +92,14 @@ function noteAssistant(scan, o) {
       if (typeof b.id !== 'string' || scan.calls.has(b.id)) continue
       const at = Date.parse(o.timestamp)
       if (!Number.isFinite(at)) continue
-      const call = { id: b.id, at, msg: m.id ?? null, kind: null, doing: scan.lastText, tools: [], after: null }
+      const call = { id: b.id, at, msg: m.id ?? null, kind: null, code: null, doing: scan.lastText, tools: [], after: null }
       scan.calls.set(b.id, call)
       scan.cur = call
     } else if (b?.type === 'advisor_tool_result') {
       const call = scan.calls.get(b.tool_use_id)
       if (call) call.kind = typeof b.content?.type === 'string' ? b.content.type : 'unknown'
+      // 0.1.38 M5 ① — 오류 결과의 까닭 낱말(error_code — 기록 18건 잼: execution_time_exceeded · too_many_requests · overloaded)
+      if (call && typeof b.content?.error_code === 'string') call.code = b.content.error_code
     }
   }
 }
@@ -142,6 +144,7 @@ export function finishScan(scan) {
       output: it?.output ?? null,
       model: it?.model ?? null,
       kind: c.kind,
+      code: c.code,
       isAgent: scan.isAgent,
       doing: tailOf(c.doing),
       tools: c.tools,

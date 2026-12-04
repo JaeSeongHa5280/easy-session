@@ -4,6 +4,23 @@ All notable changes to easy-session. Versions follow [Semantic Versioning](https
 
 **Update:** send Claude `Update this plugin: easy-session (claude plugin marketplace update easy-session, then claude plugin update easy-session@easy-session)`, or run those two lines in a shell, then restart Claude — see [Update](README.md#update).
 
+## [0.1.38] — 2026-12-05
+
+### Added
+- **Asks how to open a new session** — when Claude is about to open a new session, a card above the input asks how it relates to this one before it opens: **Child** (under this session — this session takes its result), **Sibling** (under the session above — that session opens it), **Handover** (takes this session's place) or **Independent** (at the top of the session tree — no session takes its result). Only the choices that fit are shown, and the suggested one is the primary button (Handover when the new title is a next round, Independent when this session has ended, Child otherwise). ✕, or no answer for 10 minutes, opens it as 0.1.37 did. When Claude opens several sessions in one turn, only the first asks.
+  - Sibling doesn't open it here: it asks the session above to open it. If the session above opens one with the same title within 30 minutes, it doesn't ask again.
+  - Independent detaches the new session in the app and puts it at the top — right away when this session is in Bypass permissions, otherwise Claude detaches it.
+  - When you're reading on your phone, it asks in Claude Code's question dialog instead of the card. A run with nobody to answer doesn't ask and opens a child (Independent when this session has ended).
+- **Make this session independent** — the panel's **Detach** is now **Independent** (Change in the Role tile, and the Close row of the Archive tile). Pressing it puts a confirm card in that tile: *Make this session independent?* — it detaches it in the app and moves it to the top of the session tree; reports stop going to the session that opened it, and it can't be undone. *Pin it?* **Yes** · **No** on the same card settles the pin in the same step, and ✕ leaves it as it is. In Bypass permissions it happens right away; in other modes it puts an instruction in the prompt box. The line above the input can have an **Independent** chip too (Settings — off at first, shown only in a session with a session above).
+
+### Changed
+- **Chip names on the line above the input** — the icon chips (Session panel, Pin, Independent, `ultrathink` and the commands) now show their names from the start (Pin shows *Pin* or *Unpin*). **Show chip names** in Settings → On the line above the input, or the **Aa** chip at the end of the line, switches to icons only — for every session. With icons only, a name shows when you hover. The advisor, Forward and Screen chips, which show a value, always keep their names.
+- **Two groups on the line above the input** — the chips are in two groups: actions (Session panel, Pin, Independent, `ultrathink`, commands) and values (advisor, Forward, Screen, Aa). When the line is too long it wraps between the groups first, onto two lines.
+- **No "…" at the end of chips above the input** — the pressable area of a chip was wider than the chip, so a small "…" showed at its end; it now matches the panel's command chips.
+- **Why an advisor call failed** — in the panel's advisor tile, *Failed* gets a reason: rate limit, overloaded, timed out, uses spent, too long or unavailable. Once the panel has read the log, hovering the advisor chip above the input adds *N failed*.
+- **Advisor rate-limit notice** — when the advisor hits its rate limit (`too_many_requests`), the session gets one notice: Claude is going on without advice, and you can switch it to opus or turn it off in the advisor chip above the input. Nothing switches by itself. When the server doesn't call the advisor at all, nothing is logged, so there's no notice.
+- **Send buttons in a narrow panel** — when the kind picker and **Send** · **Cancel** wrap onto two lines (mostly in English), the buttons stay at the right end.
+
 ## [0.1.37] — 2026-12-05
 
 ### Added

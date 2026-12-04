@@ -7,10 +7,14 @@ import type { EngineInterface } from 'claude-code'
 import type { AdvisorCall, ChangeGroup, CleanScan, EndedKid, Family, FamilyRow, HeldReport, MatchAsk, OpenRow, PanelUi, PlanKind, PreAsk, SentRow, SentState, SessionMeta, UpdateState } from '../types'
 import { advisorCharSvg, advisorCharWidth } from './advisor-char'
 import type { AdvisorPose } from './advisor-char'
+import { advisorWhy } from './advisor-say'
 import { SEND_KINDS, TALK_MAX, agoText, heldKey, kindName, modeName, stampText, statusText, topicMark, whenText, withIra } from './meta'
 import type { SessionRole } from './meta'
 import { L, lang, plural } from './i18n'
 import { fitCells, textCh } from './tree'
+import { drawIndepAsk } from './open-card'
+
+const INDEP_TIP = () => L('맨 위로 떼고 고정할지 묻습니다 · 되돌릴 수 없습니다', 'Detaches to the top and asks whether to pin · can’t be undone')
 
 type Ui = ReturnType<EngineInterface['ui']['resolve']>
 
@@ -177,7 +181,7 @@ export type PanelView = {
   /** 들이기 후보(오케만) — 이 묶음 밖의 살아 있는 세션 */
   adopt: readonly FamilyRow[]
   /** [설정] 쪽 — 입력창 위 줄에 둘 것 · 화면 · advisor · 새 자식 세션 저절로 고정 · 저절로 떼어 내기 · 자식 보고. isWorking 이면 advisor 고르기를 막는다 */
-  settings: { quick: ReadonlySet<QuickItem>; display: Choice; advisor: Choice; isWorking: boolean; autoPin: boolean; autoDetach: boolean; autoUnpin: boolean; autoGroup: boolean; pinTop?: boolean; firstUltra: boolean; reports: Choice; peerRel: boolean; sessionRules: boolean; mentionInfo?: boolean; mdLock?: MdLockView; lang?: LangView }
+  settings: { quick: ReadonlySet<QuickItem>; names?: boolean; display: Choice; advisor: Choice; isWorking: boolean; autoPin: boolean; autoDetach: boolean; autoUnpin: boolean; autoGroup: boolean; pinTop?: boolean; firstUltra: boolean; reports: Choice; peerRel: boolean; sessionRules: boolean; mentionInfo?: boolean; mdLock?: MdLockView; lang?: LangView }
   /** 「이 세션」 쪽 — 이 세션 줄(상태 · 끝남), 형제 세션, 자식 */
   selfRow: FamilyRow | null
   siblings: readonly FamilyRow[]
@@ -261,6 +265,10 @@ export type PanelActs = {
   pickLang?: (value: string) => void
   /** 입력창 위 줄에 둘 것 켜고 끄기 — 스위치가 없는 표면의 드롭다운에서(스위치 누름은 register.tsx ui.message) */
   pickQuick: (key: QuickItem, on: boolean) => void
+  /** 칩 이름 보이기(0.1.38 M8) — 스위치가 없는 표면의 드롭다운에서 */
+  pickNames?: (on: boolean) => void
+  /** 이 세션을 독립으로(0.1.38 M7) — 확인 카드 [예] · [아니오](고정할까). 노트 register.md#indep */
+  indepGo?: (pin: boolean) => Promise<void>
   /** advisor(모든 세션) — 입력창 위 줄과 같은 고르기, 답하는 중이면 안 바꾼다 */
   pickAdvisor: (value: string) => void
   pickAutoPin: (on: boolean) => void
@@ -373,13 +381,19 @@ const FORK_DESK = () => L('이 대화를 새 세션으로 갈라 이어 감', 'F
 const cmdWhat = (c: (typeof SELF_CMDS)[number], look: PanelLook): string => (c.key === 'fork' && !look.isText && !look.textPress ? FORK_DESK() : c.what)
 
 /** 입력창 위 줄에 둘 것(0.1.4) — 세션 패널 단추는 늘 맨 앞이라 없다 */
-export type QuickItem = 'pin' | 'ultra' | 'advisor' | 'send' | 'display' | (typeof SELF_CMDS)[number]['key']
+export type QuickItem = 'pin' | 'indep' | 'ultra' | 'advisor' | 'send' | 'display' | (typeof SELF_CMDS)[number]['key']
 
 export const QUICK_ITEMS: readonly { key: QuickItem; label: string }[] = [
   {
     key: 'pin',
     get label() {
       return L('고정', 'Pin')
+    },
+  },
+  {
+    key: 'indep',
+    get label() {
+      return L('독립', 'Independent')
     },
   },
   { key: 'ultra', label: 'ultrathink' },
@@ -406,6 +420,8 @@ export const QUICK_ITEMS: readonly { key: QuickItem; label: string }[] = [
 
 /** [설정] 스위치의 key 앞머리 — 누름은 register.tsx ui.message 로 온다(이지 컴팩트 스위치 key `sw-` 와 안 겹치게) */
 export const QUICK_SWITCH = 'es-sw-'
+/** [설정] 「칩 이름 보이기」 스위치(0.1.38 M8 — 모든 세션 같이) */
+export const NAMES_SWITCH = `${QUICK_SWITCH}chip-names`
 
 const SENT_TEXT: Record<SentState, string> = {
   get sent() {
@@ -584,7 +600,7 @@ type Tool = { k: ToolKey; g: 'msg' | 'mgmt' | 'tool'; name: string; icon: (dim: 
 
 const APP_ONLY = () => L('데스크톱 앱에서만', 'Desktop app only')
 const APP_ONLY_WHY = () => L('흐린 칸 — 데스크톱 앱 밖에서 연 세션이라 위 · 형제 · 하위 세션이 없습니다', 'Dimmed tiles — this session was opened outside the desktop app, so it has no sessions above, beside or below')
-const APP_ONLY_MGR = () => L('고정 · 보관 · 떼어 내기', 'Pin · archive · detach')
+const APP_ONLY_MGR = () => L('고정 · 보관 · 독립', 'Pin · archive · independent')
 const APP_ONLY_SET = () => L('데스크톱 앱에서만 — 여기서 바꿔도 데스크톱 세션에 적용됩니다', 'Desktop app only — changing it here applies to desktop sessions')
 const OPEN_DESK = () => L('데스크톱', 'Desktop')
 const OPEN_OUT_HEAD = () => L('데스크톱 앱 밖 · 지금 열린 세션', 'Outside the desktop app · open now')
@@ -1036,7 +1052,8 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
       ) : (
         <Box key={`es-sendbtns-${el}`} columnGap={1} rowGap={0.4} flexWrap="wrap" justifyContent="space-between" alignItems="center">
           {kindPick(el)}
-          <Box key={`es-sendbtns-r-${el}`} columnGap={1}>
+          {/* 노트: panel.md#sendKind — 꺾이면 단추 묶음은 그 줄 오른쪽(0.1.38 M1) */}
+          <Box key={`es-sendbtns-r-${el}`} columnGap={1} flexGrow={1} justifyContent="flex-end">
             <Button key={`es-sendgo-${el}`} variant="primary" label={L('보내기', 'Send')} onPress={() => acts.sendGo(id, pu.draft)} />
             <Button key={`es-sendno-${el}`} plain dimColor label={L('취소', 'Cancel')} onPress={() => acts.sendCancel()} />
           </Box>
@@ -1806,7 +1823,7 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
           ) : null}
           {c.kind.includes('error') ? (
             <Text color="warning" size="footnote">
-              {L('실패', 'Failed')}
+              {[L('실패', 'Failed'), advisorWhy(c.code)].filter(Boolean).join(' · ')}
             </Text>
           ) : null}
           <Box flexGrow={1} />
@@ -1885,6 +1902,7 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
   }
 
   // 고정된 세션은 고정을 먼저 푼다(앱이 막음)
+  const indepCard = (el: string) => drawIndepAsk(ui, self?.isStarred === true, { pick: pin => acts.indepGo?.(pin), close: () => acts.ask(null) }, el)
   const askCard = (what: 'end' | 'archive') => {
     const isStarred = self?.isStarred === true
     const n = v.selfAttached
@@ -2128,7 +2146,7 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
       lines: [
         MGR_SW_HELP,
         TIDY_HELP_LINE,
-        ...(canDetach ? [L('떼어 내기는 되돌릴 수 없습니다.', "Detach can't be undone.")] : []),
+        ...(canDetach ? [L('독립은 되돌릴 수 없습니다.', "Independent can't be undone.")] : []),
       ],
     }
     return [
@@ -2157,14 +2175,15 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
       [
         ...cardRow('es-mgr-close', L('닫기', 'Close'), [
           <Button key="es-s-arch" variant="secondary" label={L('보관', 'Archive')} onPress={() => acts.ask(pu.ask === 'archive' ? null : 'archive')} />,
-          canDetach ? dangerButton('es-s-detach', L('떼어 내기', 'Detach'), () => acts.detach(v.selfId), L('되돌릴 수 없습니다 — 연 세션에 보고가 더는 안 갑니다', "Can't be undone — reports stop going to the session that opened this one")) : null,
+          canDetach && acts.indepGo ? dangerButton('es-s-indep', L('독립', 'Independent'), () => acts.ask(pu.ask === 'indepClose' ? null : 'indepClose'), INDEP_TIP()) : null,
         ]),
         pu.ask === 'archive' ? askCard('archive') : null,
+        pu.ask === 'indepClose' ? indepCard('close') : null,
       ],
     ]
   }
 
-  // 고정 · 보관 · 떼어 내기는 넓은 자리에선 흐린 줄 + 까닭 한 줄, 좁은 칸에선 뺀다(결정 1)
+  // 고정 · 보관 · 독립은 넓은 자리에선 흐린 줄 + 까닭 한 줄, 좁은 칸에선 뺀다(결정 1)
   const mgrOffBody = (): unknown[][] => {
     const help: Help = { tip: TIDY_HELP_TIP, lines: [MGR_SW_HELP_OFF, TIDY_HELP_LINE] }
     return [
@@ -2243,8 +2262,8 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
     }
     // 0.1.32 J1: 맨 위 단독은 오케로 바꾸면 곧 메인이라 [메인으로](0.1.31 의 [오케로] 옆 흐린 줄 「맨 위라 메인이 됩니다」는 단추가 말해 뺌)
     if (role === 'sub' || role === 'solo') buttons.push(<Button key="es-s-orche" variant="secondary" label={role === 'solo' ? L('메인으로', 'Make main') : L('오케로', 'Make orchestrator')} onPress={() => acts.orche(v.selfId, true)} />)
-    if (role === 'sub' && canDetach) {
-      buttons.push(withTip(ui, 'es-r-solo-box', <Button key="es-r-solo" variant="secondary" label={L('단독으로 — 떼어 내기', 'Solo — detach')} onPress={() => acts.detach(v.selfId)} />, L('되돌릴 수 없습니다 — 연 세션에 보고가 더는 안 갑니다', "Can't be undone — reports stop going to the session that opened this one")))
+    if (canDetach && acts.indepGo) {
+      buttons.push(withTip(ui, 'es-r-indep-box', <Button key="es-r-indep" variant="secondary" label={L('독립', 'Independent')} onPress={() => acts.ask(pu.ask === 'indep' ? null : 'indep')} />, INDEP_TIP()))
     }
     const up = v.upPick
     if (up && up.choices.length > 0) {
@@ -2256,7 +2275,7 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
     if (role === 'sub' || role === 'orche') nos.push(no('es-r-no-tomain', L('메인으로', 'Make main'), v.mainTitle ? L(`메인은 「${fitCells(bareTitle(v.mainTitle), 20)}」 — 메인 인계로만`, `The main is “${fitCells(bareTitle(v.mainTitle), 20)}” — only by handing the main over`) : L('이 세션 트리에 메인이 없습니다 — 맨 위 세션이 오케면 메인', 'This session tree has no main — the top session is main when it is an orchestrator')))
     return [
       cardRow('es-role-hand', L('인계', 'Handover'), <Button key="es-s-handoff" variant="secondary" label={L(`${ROLE_NAME[role]} 인계`, `Hand over (${ROLE_NAME[role].toLowerCase()})`)} onPress={() => acts.handoff()} />, { id: 'role:hand', help: ROLE_HELP }),
-      buttons.length > 0 ? cardRow('es-role-chg', L('바꾸기', 'Change'), buttons) : [],
+      buttons.length > 0 ? [...cardRow('es-role-chg', L('바꾸기', 'Change'), buttons), pu.ask === 'indep' ? indepCard('role') : null] : [],
       nos.length > 0
         ? cardRow(
             'es-role-no',
@@ -3026,7 +3045,7 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
     </Box>
   )
   const quickRow = (it: (typeof QUICK_ITEMS)[number]): unknown[] => {
-    const isAppOnly = !look.isApp && (it.key === 'pin' || it.key === 'send')
+    const isAppOnly = !look.isApp && (it.key === 'pin' || it.key === 'send' || it.key === 'indep')
     if (isAppOnly && look.isNarrow) return []
     const row = setRow(`q-${it.key}`, `es-set-q-${it.key}`, it.label, onOff(ui, `${QUICK_SWITCH}${it.key}`, v.settings.quick.has(it.key), on => acts.pickQuick(it.key, on), look.hasSwitch))
     if (!isAppOnly) return row
@@ -3042,9 +3061,12 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
   const quickBody = (): unknown[] => [
     ...(look.isNarrow || look.isText ? [] : previewRow()),
     sub('es-set-sub-cells', L('칸', 'Cells'), true),
-    ...withLines('c', QUICK_ITEMS.slice(0, 5).map(quickRow).filter(r => r.length > 0)),
+    ...withLines('c', [
+      setRow('q-names', 'es-set-q-names', L('칩 이름 보이기', 'Show chip names'), onOff(ui, NAMES_SWITCH, v.settings.names !== false, on => acts.pickNames?.(on), look.hasSwitch)),
+      ...QUICK_ITEMS.slice(0, 6).map(quickRow).filter(r => r.length > 0),
+    ]),
     sub('es-set-sub-cmds', L('명령', 'Commands')),
-    ...withLines('m', QUICK_ITEMS.slice(5).map(quickRow)),
+    ...withLines('m', QUICK_ITEMS.slice(6).map(quickRow)),
   ]
   const advisorPick = () => {
     const a = v.settings.advisor
@@ -3593,6 +3615,11 @@ export type QuickActs = {
   isPreview?: boolean
   /** 알림 대신 한 줄(VS Code — 0.1.28 결정 9, 노트 panel.md#noteLine) — 패널이 닫혔을 때만 줄 끝에, 없으면 null */
   note?: string | null
+  /** 독립 칩 누름(0.1.38 M7) — 띠 안 확인 카드 펴고 접기. 노트 register.md#indep */
+  indep?: () => Promise<void>
+  /** 칩 이름 보이기(0.1.38 M8 — false = 아이콘만) · 줄 끝 「Aa」 칩 누름. 노트 panel.md#chipNames */
+  names?: boolean
+  toggleNames?: () => Promise<void>
 }
 
 const QUICK_ICON_HEX = '#898781'
@@ -3651,6 +3678,8 @@ const QUICK_ICONS = {
   user: '<path d="M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0"/><path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2"/>',
   lock: '<path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6z"/><path d="M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0"/><path d="M8 11v-4a4 4 0 1 1 8 0v4"/>',
   circleX: '<path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M10 10l4 4m0 -4l-4 4"/>',
+  // 칩 이름 켬 · 끔(0.1.38 M8 ★ 「Aa」 — Tabler letter-case)
+  letterCase: '<path d="M17.5 15.5m-3.5 0a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0"/><path d="M3 19v-10.5a3.5 3.5 0 0 1 7 0v10.5"/><path d="M3 13h7"/><path d="M21 12v7"/>',
 } as const
 type QuickIcon = keyof typeof QUICK_ICONS
 type SvgEl = (props: { key?: string; source: string; alt: string; width?: number; height?: number }) => unknown
@@ -3832,10 +3861,14 @@ const COVER = '⠀'
 // 1칸 7.71px · 글 단추 안 여백 6px 둘 = 1.56칸 → 덮개 폭(칸) = 1.18n + 1.56 ≤ w. 넘치면 단추가 글 끝에 「…」 을 그려 칸 끝에 비친다.
 // 0.1.21 의 「9할 − 2」는 옛 값(빈칸 1.08칸)으로 맞춰 20칸 넘는 자리에서 넘쳤다. 옛 값 환경에서는 이 식이 덜 덮는 쪽이라 안 넘친다
 const coverCells = (w: number): number => Math.max(1, Math.floor(w * 0.845 - 1.4))
-/** 그림 단추 칸 안 폭 — 그림 16px + 안 여백 0.5칸 둘 */
-const ICON_COVER = Math.ceil((QUICK_ROW_PX + 12) / 8.5)
+/** 그림 단추 덮개 빈칸 수 — 그림 16px + 안 여백(0.5칸 둘) 칸 안에 */
+const ICON_COVER = coverCells(QUICK_ROW_PX / 7.71 + 1)
+/** 그림 + 이름 칩 덮개 빈칸 수 — 그림 16px + 사이 0.5칸 + 이름 + 안 여백(0.5칸 둘 — 덮개 상자가 안 여백까지 덮음) */
+const NAMED_COVER = (name: string) => coverCells(QUICK_ROW_PX / 7.71 + 0.5 + textCh(name) + 1)
+let namesOn = true
 
-function iconButton(ui: Ui, key: string, icon: QuickIcon, name: string, onPress: () => void | Promise<void>, look?: IconLook, isStill = false) {
+// 0.1.38 M8: 이름 보이기면 그림 + 이름(마우스 올림 글 없음), 아이콘만이면 이름은 마우스 올림. tipLeft = 줄 끝 칩(올림 글을 왼쪽에)
+function iconButton(ui: Ui, key: string, icon: QuickIcon, name: string, onPress: () => void | Promise<void>, look?: IconLook, isStill = false, named = namesOn, tipLeft = false) {
   const { Box, Button, Text } = ui
   const Svg = (ui as unknown as { Svg?: SvgEl }).Svg
   if (!Svg) return isStill ? <Text key={key}>{name}</Text> : <Button key={key} label={name} onPress={onPress} />
@@ -3847,22 +3880,24 @@ function iconButton(ui: Ui, key: string, icon: QuickIcon, name: string, onPress:
       </Box>
     )
   }
+  const w = named ? NAMED_COVER(name) : ICON_COVER
   return (
-    <Box key={key} borderStyle="single" borderColor="promptBorder" paddingX={0.5} paddingY={0.4} marginLeft={ROW_LEAD} hover={tipHost(key, { backgroundColor: 'promptBorderShimmer' })}>
+    <Box key={key} borderStyle="single" borderColor="promptBorder" columnGap={0.5} alignItems="center" paddingX={0.5} paddingY={0.4} marginLeft={ROW_LEAD} hover={tipHost(key, { backgroundColor: 'promptBorderShimmer' })}>
       <Svg source={quickIconSvg(icon, { ...ROW_LOOK, ...look })} alt={name} width={QUICK_ROW_PX} height={QUICK_ROW_PX} />
+      {named ? <Text>{name}</Text> : null}
       {isStill ? null : (
         <Box position="absolute" top={0} left={0} right={0} bottom={0} alignItems="stretch">
-          <Button key={`${key}-p`} label={COVER.repeat(ICON_COVER)} plain dimColor onPress={onPress} />
+          <Button key={`${key}-p`} label={COVER.repeat(w)} plain dimColor onPress={onPress} />
         </Box>
       )}
-      {tipChip(ui, key, name, sideAt(coverW(ICON_COVER)))}
+      {named ? null : tipChip(ui, key, name, sideAt(coverW(w), tipLeft))}
     </Box>
   )
 }
 
 // 3:1 을 넘음, 옆 고정 칸은 20% 그대로). 늘 맨 앞 · 고를 것에 없음. 덮개는 그림 + 사이 + 글 + 안 여백 폭
 const PANE_LABEL = () => L('세션 패널', 'Session panel')
-const PANE_COVER = () => Math.ceil((QUICK_ROW_PX + 6 + 12) / 8.5 + textCh(PANE_LABEL()))
+const PANE_COVER = () => NAMED_COVER(PANE_LABEL())
 
 function paneButton(ui: Ui, isShown: boolean, onPress: () => void | Promise<void>, isStill = false) {
   const { Box, Button, Text } = ui
@@ -3877,16 +3912,17 @@ function paneButton(ui: Ui, isShown: boolean, onPress: () => void | Promise<void
       </Box>
     )
   }
+  const w = namesOn ? PANE_COVER() : ICON_COVER
   return (
     <Box key="es-q-panel" borderStyle="single" borderColor="subtle" columnGap={0.5} alignItems="center" paddingX={0.5} paddingY={0.4} hover={tipHost('es-q-panel', { backgroundColor: 'promptBorderShimmer' })}>
       <Svg source={quickIconSvg(isShown ? 'panelOpen' : 'panel', { hex: 'currentColor', px: QUICK_ROW_PX })} alt={name} width={QUICK_ROW_PX} height={QUICK_ROW_PX} />
-      <Text>{PANE_LABEL()}</Text>
+      {namesOn ? <Text>{PANE_LABEL()}</Text> : null}
       {isStill ? null : (
         <Box position="absolute" top={0} left={0} right={0} bottom={0} alignItems="stretch">
-          <Button key="es-q-panel-p" label={COVER.repeat(PANE_COVER())} plain dimColor onPress={onPress} />
+          <Button key="es-q-panel-p" label={COVER.repeat(w)} plain dimColor onPress={onPress} />
         </Box>
       )}
-      {tipChip(ui, 'es-q-panel', name, sideAt(coverW(PANE_COVER())))}
+      {tipChip(ui, 'es-q-panel', name, sideAt(coverW(w)))}
     </Box>
   )
 }
@@ -3956,14 +3992,14 @@ function rowChip(ui: Ui, key: string, icon: QuickIcon, label: string, onPress: (
   }
   if (!(ui as unknown as { Svg?: SvgEl }).Svg) return <Button key={key} label={label} onPress={() => void onPress()} />
   return pressBox(ui, key, {
-    content: [mark(ui, icon, label, TEXT_LOOK), word ?? <Text>{label}</Text>],
-    cover: Math.ceil((QUICK_ROW_PX + 6 + 12) / 8.5 + textCh(label)),
+    content: namesOn ? [mark(ui, icon, label, TEXT_LOOK), word ?? <Text>{label}</Text>] : [mark(ui, icon, label, TEXT_LOOK)],
+    cover: namesOn ? NAMED_COVER(label) : ICON_COVER,
     onPress,
-    tip,
+    tip: namesOn ? tip : `${label} · ${tip}`,
     tipDown: true,
     noCover: isStill,
     isOn,
-    box: { borderStyle: 'single', borderColor: 'promptBorder', paddingX: 0.5, paddingY: 0.4, marginLeft: ROW_LEAD, hover: { backgroundColor: 'promptBorderShimmer' } },
+    box: { borderStyle: 'single', borderColor: !namesOn && isOn ? 'suggestion' : 'promptBorder', paddingX: 0.5, paddingY: 0.4, marginLeft: ROW_LEAD, hover: { backgroundColor: 'promptBorderShimmer' } },
   })
 }
 
@@ -4096,7 +4132,8 @@ export function drawQuickRow(ui: Ui, q: QuickView, acts: QuickActs, look: PanelL
   if (look.isText) ui = withTextUi(ui)
   else if (look.textPress) ui = withTextPress(ui)
   const { Box, Text, Select } = ui
-  const has = (item: QuickItem) => acts.items.has(item) && ((item !== 'pin' && item !== 'send') || look.isApp)
+  const has = (item: QuickItem) => acts.items.has(item) && ((item !== 'pin' && item !== 'send' && item !== 'indep') || look.isApp)
+  namesOn = acts.names !== false || look.isText || look.textPress === true
   if (!look.isApp && acts.send) acts = { ...acts, send: null }
   const advisor = (
     <Select key="es-q-advisor" label="advisor" value={acts.advisor.value} options={acts.advisor.options} onSelect={v => acts.advisor.pick(v)} />
@@ -4110,6 +4147,7 @@ export function drawQuickRow(ui: Ui, q: QuickView, acts: QuickActs, look: PanelL
   const isStill = acts.isPreview === true
   const lockTip = (what: string) => (acts.isPreview ? L(`미리보기 — 아래 「${what}」에서 바꿉니다`, `Preview — change it in ${what} below`) : LOCKED_TIP())
   tipPre = acts.isPreview ? 'pv-' : ''
+  const group = { columnGap: ROW_LEAD, rowGap: 0.5, alignItems: 'center', flexWrap: 'wrap', flexShrink: 1, minWidth: 0 } as const
   const row = (
     <Box key="es-quick" columnGap={ROW_LEAD} rowGap={0.5} alignItems="center" flexWrap="wrap">
       {/* 노트: panel.md#textUi — 글 화면은 줄 앞에 흐린 「이지 세션」(시안 터미널 그림 — 띠에 mod 이름이 안 붙는 자리) */}
@@ -4118,10 +4156,15 @@ export function drawQuickRow(ui: Ui, q: QuickView, acts: QuickActs, look: PanelL
           <Text color="subtle">{L('이지 세션', 'easy-session')}</Text>
         </Box>
       ) : null}
+      <Box key="es-q-acts" {...group}>
       {paneButton(ui, acts.pane.isShown, acts.pane.toggle, isStill)}
       {has('pin') ? iconButton(ui, 'es-q-pin', 'pin', q.self.isStarred ? L('고정 풀기', 'Unpin') : L('고정', 'Pin'), acts.pin, q.self.isStarred ? { ...PINNED_LOOK, alpha: undefined } : undefined, isStill) : null}
+      {/* 노트: register.md#indep — 붙은 세션(앱 부모가 있음)일 때만 */}
+      {has('indep') && acts.indep && q.self.parent !== null ? iconButton(ui, 'es-q-indep', 'unlink', L('독립', 'Independent'), acts.indep, undefined, isStill) : null}
       {has('ultra') ? rowChip(ui, 'es-q-ultra', 'brain', ULTRA_WORD, acts.ultrathink, ULTRA_TIP(), ultraWord(ui, acts.ultraOn, look.rainbowHex), isStill, acts.ultraOn) : null}
       {SELF_CMDS.filter(c => has(c.key)).map(c => rowChip(ui, `es-q-${c.key}`, CMD_ICONS[c.key], c.label, () => cmdPress(c.key), cmdTip(c, look), undefined, isStill))}
+      </Box>
+      <Box key="es-q-vals" flexGrow={1} {...group}>
       {has('advisor') ? (
         <Box
           key="es-q-adv"
@@ -4162,9 +4205,15 @@ export function drawQuickRow(ui: Ui, q: QuickView, acts: QuickActs, look: PanelL
           </Text>
         </Box>
       ) : null}
+      {/* 노트: panel.md#chipNames — 줄 맨 끝 「Aa」(늘 아이콘만 · 글 화면 · 글로 누르는 표면엔 없음) */}
+      {acts.toggleNames && !look.isText && !look.textPress
+        ? iconButton(ui, 'es-q-names', 'letterCase', acts.names === false ? L('칩 이름 보이기', 'Show chip names') : L('칩 이름 숨기기', 'Hide chip names'), acts.toggleNames, undefined, isStill, false, true)
+        : null}
+      </Box>
     </Box>
   )
   tipPre = ''
+  namesOn = true
   return row
 }
 
@@ -4184,6 +4233,8 @@ export function previewOf(a: QuickActs): QuickActs {
     advisor: { ...a.advisor, pick: () => {} },
     send: a.send ? { ...a.send, pick: () => {}, textOnly: NOOP } : null,
     note: null,
+    ...(a.indep ? { indep: NOOP } : {}),
+    ...(a.toggleNames ? { toggleNames: NOOP } : {}),
   }
 }
 
