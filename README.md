@@ -6,9 +6,9 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.1.38-4c9be8" alt="Version 0.1.38">
+  <img src="https://img.shields.io/badge/version-0.1.39-4c9be8" alt="Version 0.1.39">
   <img src="https://img.shields.io/badge/Claude_Code-plugin-D97757" alt="Claude Code plugin">
-  <img src="https://img.shields.io/badge/tested_on-Claude_Code_2.1.334-4c9be8" alt="Tested on Claude Code 2.1.334">
+  <img src="https://img.shields.io/badge/tested_on-Claude_Code_2.1.335-4c9be8" alt="Tested on Claude Code 2.1.335">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license">
 </p>
 
@@ -114,16 +114,16 @@ No cloning into `~/.claude` and no `settings.json` edits are involved.
 
 </details>
 
+## What's new in 0.1.39
+
+- **A reworked card for opening a new session** — the relation buttons only pick (the suggested one is picked already), a **Pin when opening** switch settles the pin in the same card, and **Open** or **Cancel** finishes it. Cancel doesn't open the session. The buttons no longer run into each other as they did in 0.1.38, and the card no longer opens the session by itself after 10 minutes — it waits until you answer. See [The line above the input](#1-the-line-above-the-input).
+
 ## What's new in 0.1.38
 
-- **Asks how to open a new session** — before Claude opens a new session, a card above the input lets you pick Child, Sibling, Handover or Independent. The suggested one is the primary button; ✕ or no answer opens it as before. See [The line above the input](#1-the-line-above-the-input).
+- **Asks how to open a new session** — before Claude opens a new session, a card above the input lets you pick Child, Sibling, Handover or Independent.
 - **Make this session independent** — the panel's Detach is now **Independent**, with a confirm card that also asks whether to pin it. You can put it on the line above the input too.
 - **The line above the input** — chips show their names from the start (**Aa** switches to icons only), and the chips are in two groups, actions and values, that wrap between them when the line is too long.
 - **Why an advisor call failed, and a rate-limit notice** — *Failed* in the panel's advisor tile gets a reason, and hitting the rate limit gives the session one notice (nothing switches by itself).
-
-## What's new in 0.1.37
-
-- **What one advisor call costs** — the advisor chip above the input adds an estimate for one call with the advisor model you picked (*2× · $3.10 · ~$1.37 per call*). The advisor reads the whole conversation without the cache every time it's called. The value shows when easy-compact 2.2.0 or later is installed, from its numbers.
 
 Changes in earlier versions are in the [changelog](CHANGELOG.md).
 
@@ -171,7 +171,7 @@ To press through each step yourself, open the [interactive guide](https://jaeseo
 
 The chips are in two groups: actions (Session panel, Pin, Independent, `ultrathink`, commands) and values (advisor, Forward, Screen). When the line is too long it wraps between the groups first, onto two lines. The icon chips show their names from the start; the **Aa** chip at the end of the line (or **Show chip names** in Settings) switches to icons only, with each name on hover — for every session. The advisor, Forward and Screen chips, which show a value, always keep their names.
 
-**How to open a new session** — when Claude is about to open a new session, a card under this line asks how it relates to this one before it opens: **Child** (under this session), **Sibling** (under the session above — that session opens it), **Handover** (takes this session's place) or **Independent** (at the top of the session tree). Only the choices that fit are shown, and the suggested one is the primary button. ✕, or no answer for 10 minutes, opens it as before (a child, or a handover when the title is a next round). When Claude opens several in one turn, only the first asks. On your phone it asks in Claude Code's question dialog, and a run with nobody to answer doesn't ask.
+**How to open a new session** — when Claude is about to open a new session, a card under this line asks how it relates to this one before it opens: **Child** (under this session), **Sibling** (under the session above — that session opens it), **Handover** (takes this session's place) or **Independent** (at the top of the session tree). Only the choices that fit are shown, and the suggested one is already picked — the relation buttons only pick, and a line under them explains the one picked. The **Pin when opening** switch starts where Settings' *Pin automatically* and *Pin only the top session* put it (Handover: on when this session is pinned; Independent: off). **Open** opens it as picked; **Cancel** doesn't open it and tells Claude to ask you what to do. The card stays until you answer (Claude's turn waits too). When Claude opens several in one turn, only the first asks. On your phone it asks in Claude Code's question dialog (with four relations, type "Cancel" as your own answer to cancel), and a run with nobody to answer doesn't ask and opens a child (a handover when the title is a next round).
 
 While Claude is answering, the advisor and Screen choices are locked until the answer ends.
 

@@ -150,7 +150,7 @@ import {
   kindOfText,
 } from './meta'
 import type { AppFolder, LeftMsgs, PinWhy, SentItem, SessionRole } from './meta'
-import { ADV_FOLD, AUTO_SWITCH, COMPOSE_AT, DESKTOP_LOOK, MD_LOCK_SWITCH, MENTION_SWITCH, MGR_SWITCH, NAMES_SWITCH, PEER_SWITCH, QUICK_ITEMS, RULES_SWITCH, QUICK_SWITCH, SEND_MAIN, SEND_MISS, SEND_NONE, TOOL_START, bareTitle, compactWins, drawFableAsk, drawPanel, drawPanelBare, drawQuickRow, josa, sendPad, shortTitle } from './panel'
+import { ADV_FOLD, AUTO_SWITCH, COMPOSE_AT, DESKTOP_LOOK, MD_LOCK_SWITCH, MENTION_SWITCH, MGR_SWITCH, NAMES_SWITCH, PEER_SWITCH, QUICK_ITEMS, RULES_SWITCH, QUICK_SWITCH, SEND_MAIN, SEND_MISS, SEND_NONE, TOOL_START, bareTitle, compactWins, drawFableAsk, drawPanel, drawPanelBare, drawQuickRow, josa, onOff, sendPad, shortTitle } from './panel'
 import type { AdvisorLog, AdvisorMark, Choice, FableActs, HeldPick, MdLockView, PanelActs, PanelLook, PanelView, QuickActs, QuickItem, QuickView, SendActs, SlashCmd, UpdView } from './panel'
 import { changeRange, changelogItems, changelogVersionsBetween, installedFrom, isFolderMarket, isMarketName, marketVersionOf, pluginDataId, syncedFrom, updateAskText, versionGt } from './paths'
 import { L, bothLangs, isKorean, lang, plural, setLang } from './i18n'
@@ -160,9 +160,9 @@ import { CLEAN_ASK, CLEAN_TOP, HANDOFF_ASK, MERGE_ASK, REPORT_LINES, TITLE_FORM 
 import { PIN_TOP_KEY, askPinHelp, groupOwnTree, groupTree, pinTopOn, pinTopSweep, pinWhys, pinnedOver, regroupDetached, resetPinWatch, setPinWhy, sideInfo, takePinAsks, unpinUnder, watchPins } from './pin'
 import type { SideInfo } from './pin'
 import { fillsByFlex, hasVscode, isVscodeEntry, isVscodeSurface, lacksClient, padsPane, paneIsCondensed, pressesText, rainbowAsHex, toastsStack } from './vscode'
-import { OPEN_PANE, OPEN_REL_PREFIX, indepAct, indepAskOn, indepKid, openAsking, openCardOf, openPick, openRel, openTick, openTurnEnd, setIndepAsk } from './open'
+import { OPEN_PANE, OPEN_REL_PREFIX, indepAct, indepAskOn, indepKid, openAsking, openCardOf, openPick, openPinFlip, openRel, openReset, openTurnEnd, setIndepAsk } from './open'
 import type { OpenRel } from './open'
-import { drawIndepAsk, drawOpenAsk, drawOpenPane } from './open-card'
+import { OPEN_PIN_SWITCH, drawIndepAsk, drawOpenAsk, drawOpenPane, pinOf } from './open-card'
 import type { OpenKind } from '../types'
 
 const PANE = 'easy-session'
@@ -2056,7 +2056,7 @@ function blockText(d: Display, tool: keyof typeof BLOCKED_TOOLS): string | null 
 // 새 자식 세션 저절로 고정 — 처음 값 끔(정본 9절 정함 11). 노트 register.md#autoPin
 const AUTO_PIN_KEY = 'autoPin'
 
-async function autoPinOn($: EngineInterface): Promise<boolean> {
+export async function autoPinOn($: EngineInterface): Promise<boolean> {
   return (await $.store.get(AUTO_PIN_KEY).catch(() => undefined)) === 'on'
 }
 
@@ -3533,7 +3533,8 @@ async function takeHandoff($: EngineInterface, selfId: string): Promise<boolean>
 
 // 떼기는 하지 않는다 — 붙은 채라 옛 세션 그룹을 물려받고, 떼기는 옛 세션을 보관할 때(archiveAct · archive_session 훅).
 // 부르는 쪽은 옛 세션(세션 열기 결과 훅) 또는 새 세션(처음 켤 때 — takeOverAsKid) — 앱 도구엔 부르는 세션 자신만 "self"
-async function takeOver($: EngineInterface, oldId: string, kid: Kid, bypass: boolean, callerId: string = oldId): Promise<void> {
+// 0.1.39: pinTo = 열기 카드에서 고른 고정 — false 면 고정을 안 옮긴다(없으면 옛 꼴 — 늘 옮김)
+async function takeOver($: EngineInterface, oldId: string, kid: Kid, bypass: boolean, callerId: string = oldId, pinTo?: boolean): Promise<void> {
   await $.store.set(`${SUCC_PREFIX}${oldId}`, kid.id)
   if ((await $.store.get(`${ORCHE_PREFIX}${oldId}`).catch(() => undefined)) === true) {
     await $.store.set(`${ORCHE_PREFIX}${kid.id}`, true)
@@ -3544,8 +3545,8 @@ async function takeOver($: EngineInterface, oldId: string, kid: Kid, bypass: boo
     await writeBoard($, kid.id, b)
     await writeBoard($, oldId, { path: '', seen: [] })
   }
-  let pin = L(' · 고정은 bypass 세션에서만 됩니다 — 사이드바에서 옮겨 주세요', ' · moving the pin works only in a Bypass session — move it in the sidebar')
-  if (bypass) {
+  let pin = pinTo === false ? '' : L(' · 고정은 bypass 세션에서만 됩니다 — 사이드바에서 옮겨 주세요', ' · moving the pin works only in a Bypass session — move it in the sidebar')
+  if (bypass && pinTo !== false) {
     const a = await callApp($, 'ccd_sidebar', 'set_pinned', { session_id: appSid(kid.id, callerId), pinned: true })
     const c = await callApp($, 'ccd_sidebar', 'set_pinned', { session_id: appSid(oldId, callerId), pinned: false })
     pin = a.ok && c.ok ? L(' · 고정을 옮겼습니다', ' · moved the pin') : L(' · 고정은 못 옮겼습니다', " · couldn't move the pin")
@@ -3585,7 +3586,8 @@ async function takeOverAsKid($: EngineInterface): Promise<void> {
 
 // 확인 → 떼기 → 원래 그룹 → 고정, 저절로 고정만이면 고정 → 고정 이유 「곁가지」, 그다음 사이드바 그룹으로(설정)
 // 0.1.38 M6: rel = 열기 전에 고른 관계(null = 묻지 않은 길 — 옛 꼴). 독립이면 결과 덧글(Claude 가 뗄 일)을 돌려줄 수 있다 — 노트 register.md#openRel
-async function newChild($: EngineInterface, text: string, rel: OpenKind | null = null): Promise<string | void> {
+// 0.1.39: pinPick = 열기 카드에서 고른 고정(없으면 설정 규칙)
+async function newChild($: EngineInterface, text: string, rel: OpenKind | null = null, pinPick?: boolean): Promise<string | void> {
   const selfId = await selfAppId($)
   if (!selfId) return
   // 결과 글의 「session_id: local_…」 를 먼저 — 글에 다른 세션 id 가 섞여도(연결 목록 등) 그쪽을 안 집게
@@ -3598,13 +3600,13 @@ async function newChild($: EngineInterface, text: string, rel: OpenKind | null =
   const marked = await takeHandoff($, selfId)
   const handoff = rel === 'handoff' || (rel === null && (marked || isHandoffTitle((await refreshApp($)).get(selfId)?.title, kid?.title)))
   if (handoff) {
-    await takeOver($, selfId, kid ?? { id: ids[0]!, group: null, title: null }, bypass)
+    await takeOver($, selfId, kid ?? { id: ids[0]!, group: null, title: null }, bypass, selfId, pinPick)
     return
   }
-  if (rel === 'indep') return (await indepKid($, kid?.id ?? ids[0]!)) ?? undefined
+  if (rel === 'indep') return (await indepKid($, kid?.id ?? ids[0]!, pinPick)) ?? undefined
   if (rel !== null && kid) await $.store.set(`${OPEN_REL_PREFIX}${kid.id}`, rel)
   const detach = await autoDetachOn($)
-  const pin = (await autoPinOn($)) && !(await pinnedOver($, selfId))
+  const pin = pinPick ?? ((await autoPinOn($)) && !(await pinnedOver($, selfId)))
   if (!detach && !pin) {
     if (kid) await groupTree($, selfId, [kid.id])
     return
@@ -4352,6 +4354,7 @@ export const register: Register = on => {
     firstDrawn = false
     resetPaneGuard()
     resetPinWatch()
+    await openReset($).catch(() => {})
     await seedSeenVersion($).catch(() => {})
     void refreshUpdateInfo($).catch(() => {})
     await refreshGroup($)
@@ -4363,7 +4366,6 @@ export const register: Register = on => {
     // 다른 세션이 앱 메타를 바꾸면 새 패널 · 아래 줄을 다시 그린다(노트 register.md#bumpTick)
     $.clock.every(3000, () => {
       void bumpTick($).catch(() => {})
-      void openTick($).catch(() => {})
     })
     $.clock.after(20_000, () => {
       void takeOverAsKid($).catch(err => log($, `새 세션 쪽 인계 실패 — ${String(err)}`))
@@ -4400,7 +4402,7 @@ export const register: Register = on => {
     if (e.agentId === undefined) {
       await update($, rulesTurn, t => ({ ...t, places: [], ok: [], allow: [], cold: [] })).catch(() => {})
       if (await read($, ultraTurn)) await update($, ultraTurn, () => false)
-      openTurnEnd()
+      await openTurnEnd($).catch(() => {})
       await advisorFailCheck($, undefined).catch(err => log($, `advisor 한도 보기 실패 — ${String(err)}`))
       void finishRelay($, e).catch(err => log($, `끝 답 보내기 실패 — ${String(err)}`))
       await writeContextReport($, e.usage?.model ?? null).catch(err => log($, `컨텍스트 적기 실패 — ${String(err)}`))
@@ -4655,6 +4657,7 @@ export const register: Register = on => {
       await setSwitch($, PEER_REL_KEY, isOn)
       return { props: { on: isOn, disabled: false } }
     }
+    if (e.element === OPEN_PIN_SWITCH) return { props: { on: await openPinFlip($), disabled: false } }
     if (e.element === NAMES_SWITCH) {
       const isOn = !(await namesOn($))
       await setNames($, isOn)
@@ -4691,7 +4694,7 @@ export const register: Register = on => {
       <Box key="es-above" flexDirection="column" rowGap={0.5}>
         {drawQuickRow(ui, got.q, { ...acts, note }, { ...DESKTOP_LOOK, isApp: got.isApp, rainbowHex: rainbowAsHex(e.surface), textPress: pressesText(e.surface), isText: e.surface === TERMINAL_SURFACE })}
         {isAsking ? drawFableAsk(ui, await planOf($), fableActs($)) : null}
-        {openCard ? drawOpenAsk(ui, openCard, v => void openPick($, v)) : null}
+        {openCard ? drawOpenAsk(ui, openCard, v => void openPick($, v), onOff(ui, OPEN_PIN_SWITCH, pinOf(openCard), isPin => void openPick($, isPin ? 'pin' : 'nopin'), panelLook(e.surface, undefined, true).hasSwitch)) : null}
         {indepOn && got.q.self.parent !== null ? drawIndepAsk(ui, got.q.self.isStarred, { pick: pin => indepAct($, pin), close: () => setIndepAsk($, false) }, 'band') : null}
         <Box key="es-above-line" height={0.06} backgroundColor="promptBorder" />
         {inner}
@@ -4791,7 +4794,7 @@ export const register: Register = on => {
     const r = await next(isUltra ? ({ ...e, prompt: ultra } as typeof e) : e)
     if (r.deny !== undefined || r.isError) return r
     // 모델이 읽는 결과 글(text)에 새 id 가 있다 — core 가 아닌 답엔 text 가 없어 결과 값을 본다
-    const note = await newChild($, r.text ?? JSON.stringify(r.result ?? ''), rel.kind).catch(err => log($, `새 자식 세션 처리 실패 — ${String(err)}`))
+    const note = await newChild($, r.text ?? JSON.stringify(r.result ?? ''), rel.kind, rel.pin).catch(err => log($, `새 자식 세션 처리 실패 — ${String(err)}`))
     return typeof note === 'string' ? { ...r, context: [...(r.context ?? []), note] } : r
   })
   // 하던 일을 새 세션으로 넘길 때(hand_off_to_session)도 같은 스위치로 넘기는 글(remaining_plan) 맨 앞에 낱말.

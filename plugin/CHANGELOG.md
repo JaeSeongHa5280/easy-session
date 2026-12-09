@@ -4,6 +4,17 @@ All notable changes to easy-session. Versions follow [Semantic Versioning](https
 
 **Update:** send Claude `Update this plugin: easy-session (claude plugin marketplace update easy-session, then claude plugin update easy-session@easy-session)`, or run those two lines in a shell, then restart Claude — see [Update](README.md#update).
 
+## [0.1.39] — 2026-12-09
+
+### Changed
+- **The card for opening a new session** — the relation buttons (Child, Sibling, Handover, Independent) now only pick instead of opening right away. The suggested one is picked already, and a line under them explains the one picked. A **Pin when opening** switch on the bottom row settles whether the new session gets pinned, and **Open** opens it as picked.
+  - The switch starts where Settings' *Pin automatically* and *Pin only the top session* put it. Handover starts on when this session is pinned; Independent starts off. Handover with the switch off doesn't move the pin; Independent with it on pins the session after detaching it.
+  - Picking Sibling passes the pin choice along with the request to the session above.
+- **Cancel** — **Cancel** on the card doesn't open the session and tells Claude to ask you what to do. In the phone's question dialog, Cancel is an option when there are three relations or fewer; with four, type "Cancel" as your own answer. The ✕ in the card's header is gone.
+- **Waiting** — the card no longer opens the session by itself after 10 minutes without an answer. It stays until you answer, and Claude's turn waits too. Stopping the turn closes the card as a cancel.
+
+### Fixed
+- The four buttons on the new-session card were stacked with no gap between rows and ran into each other in the desktop app.
 ## [0.1.38] — 2026-12-05
 
 ### Added

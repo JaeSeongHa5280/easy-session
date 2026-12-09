@@ -30,32 +30,47 @@ export function kindWhy(k: OpenKind, up: string | null): string {
   return L('맨 위 — 아무도 결과를 받지 않습니다(다음 단계 일)', 'At the top — nobody takes its result (a next-stage job)')
 }
 
-// 줄마다 [관계] 단추 + 한 줄 풀이(고를 수 있는 것만 · 추천은 주 단추). pick = 관계 값('child' 등) 또는 'x'
-export function drawOpenAsk(ui: Ui, card: OpenCard, pick: (value: string) => void) {
+/** 고정 스위치 key — register.tsx ui.message 가 받는다(앞머리는 panel.tsx QUICK_SWITCH 와 같아야 이지 컴팩트 훅이 넘긴다 — panel.md#onOff) */
+export const OPEN_PIN_SWITCH = 'es-sw-open-pin'
+
+/** 지금 고정 값 — 사람이 스위치를 안 건드렸으면 고른 관계의 처음 값(규칙) */
+export function pinOf(card: OpenCard): boolean {
+  return card.pin ?? card.pinBy[card.pick]
+}
+
+// [관계] 넷은 고르기만(고른 것 = 주 단추 · 처음 = 추천) · 고른 것 풀이 한 줄 · 「고정해서 열기」 스위치(pinCtl — panel onOff) + [취소] [열기].
+// 띠 단추는 줄 높이보다 커서 줄마다 rowGap(0.1.38 은 간격 0 이라 단추가 겹침). pick = 관계 값('child' 등) · 'open' · 'cancel' · 'pin' · 'nopin'
+export function drawOpenAsk(ui: Ui, card: OpenCard, pick: (value: string) => void, pinCtl: unknown) {
   const { Box, Text, Button } = ui
+  const why = kindWhy(card.pick, card.upName)
   return (
-    <Box key="es-openask" flexDirection="column" borderStyle="round" borderColor="suggestion" paddingX={1}>
-      <Box key="es-openask-head" columnGap={1} alignItems="center">
-        <Box key="es-openask-title" flexGrow={1} flexShrink={1} minWidth={0} columnGap={1}>
-          <Box key="es-openask-q" flexShrink={0}>
-            <Text bold>{L('새 세션을 어떻게 열까요?', 'How should the new session open?')}</Text>
-          </Box>
-          <Box key="es-openask-t" flexShrink={1} minWidth={0}>
-            <Text color="subtle" wrap="truncate-end">{L(`「${fitCells(card.title, 40)}」`, `“${fitCells(card.title, 40)}”`)}</Text>
-          </Box>
+    <Box key="es-openask" flexDirection="column" rowGap={0.5} borderStyle="round" borderColor="suggestion" paddingX={1} paddingY={0.3}>
+      <Box key="es-openask-head" columnGap={1} alignItems="center" minWidth={0}>
+        <Box key="es-openask-q" flexShrink={0}>
+          <Text bold>{L('새 세션을 어떻게 열까요?', 'How should the new session open?')}</Text>
         </Box>
-        <Button key="es-openask-x" variant="secondary" dimColor label="✕" onPress={() => pick('x')} />
+        <Box key="es-openask-t" flexShrink={1} minWidth={0}>
+          <Text color="subtle" wrap="truncate-end">{L(`「${fitCells(card.title, 40)}」`, `“${fitCells(card.title, 40)}”`)}</Text>
+        </Box>
       </Box>
-      {card.kinds.map(k => (
-        <Box key={`es-openask-r-${k}`} columnGap={1} alignItems="center" minWidth={0}>
-          <Button key={`es-openask-${k}`} variant={k === card.best ? 'primary' : 'secondary'} label={KIND_NAME[k]} onPress={() => pick(k)} />
-          <Box key={`es-openask-w-${k}`} flexShrink={1} minWidth={0}>
-            <Text color="subtle" wrap="truncate-end">
-              {kindWhy(k, card.upName)}
-            </Text>
-          </Box>
+      <Box key="es-openask-kinds" columnGap={1} rowGap={0.4} flexWrap="wrap" alignItems="center">
+        {card.kinds.map(k => (
+          <Button key={`es-openask-${k}`} variant={k === card.pick ? 'primary' : 'secondary'} label={KIND_NAME[k]} onPress={() => pick(k)} />
+        ))}
+      </Box>
+      <Box key="es-openask-why" minWidth={0}>
+        <Text color="subtle">{card.pick === card.best ? L(`${why} · 추천`, `${why} · recommended`) : why}</Text>
+      </Box>
+      <Box key="es-openask-foot" columnGap={1} rowGap={0.4} flexWrap="wrap" alignItems="center">
+        <Box key="es-openask-pin" columnGap={1} alignItems="center" flexGrow={1}>
+          <Text color="subtle">{L('고정해서 열기', 'Pin when opening')}</Text>
+          {pinCtl as never}
         </Box>
-      ))}
+        <Box key="es-openask-acts" columnGap={1} alignItems="center">
+          <Button key="es-openask-cancel" variant="secondary" label={L('취소', 'Cancel')} onPress={() => pick('cancel')} />
+          <Button key="es-openask-open" variant="primary" label={L('열기', 'Open')} onPress={() => pick('open')} />
+        </Box>
+      </Box>
     </Box>
   )
 }

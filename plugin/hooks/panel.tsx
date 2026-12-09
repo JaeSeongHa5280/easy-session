@@ -3929,7 +3929,7 @@ function paneButton(ui: Ui, isShown: boolean, onPress: () => void | Promise<void
 
 // Client 가 없는 표면은 켬 · 끔 드롭다운(확정안 I). module 은 이 파일 기준 글자 그대로(엔진이 소스에서 읽는다)
 
-function onOff(ui: Ui, key: string, isOn: boolean, onSet: (on: boolean) => void, hasSwitch = true, isOff = false) {
+export function onOff(ui: Ui, key: string, isOn: boolean, onSet: (on: boolean) => void, hasSwitch = true, isOff = false) {
   if (isOff && !(hasSwitch && 'Client' in ui && !isTextUi(ui))) return lockedPick(ui, key, '', L('못 읽음', "Can't read"))
   if (isTextUi(ui)) {
     const { Box, Button } = ui
