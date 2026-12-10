@@ -65,6 +65,8 @@ export type SessionMeta = {
   turnsDone?: number
   /** 예약 작업이 연 세션(앱 메타 scheduledTaskId — 사람 없는 세션, 0.1.31 8b). 아니면 칸 없음. 노트 meta.md#modeMatch */
   isScheduled?: boolean
+  /** 포크(앱 메타 forkedFromSessionId) — 아니면 칸 없음. 노트 register.md#openAfter */
+  isFork?: boolean
   oddFields: number
 }
 
@@ -291,7 +293,9 @@ export type OpenKind = 'child' | 'sibling' | 'handoff' | 'indep'
 
 /** 열기 관계 띠 카드 — kinds = 고를 수 있는 것, best = 추천, pick = 지금 고른 것(처음 = 추천 — 0.1.39 고르기), pinBy = 관계마다 고정 처음 값(규칙),
  * pin = 사람이 스위치로 고른 고정(null = 안 건드림 → pinBy[pick]), up = 위 세션(형제를 고를 수 있을 때), isEnded = 이 세션에 끝남 기록 */
-export type OpenCard = { title: string; kinds: OpenKind[]; best: OpenKind; pick: OpenKind; pinBy: Record<OpenKind, boolean>; pin: boolean | null; up: string | null; upName: string | null; isEnded: boolean }
+export type OpenCard = { title: string; kinds: OpenKind[]; best: OpenKind; pick: OpenKind; pinBy: Record<OpenKind, boolean>; pin: boolean | null; up: string | null; upName: string | null; isEnded: boolean
+  /** 카드 없이 열린 하위(0.1.40 마 — 추천 작업 「세션 시작」 등)의 id — 있으면 「열린 뒤 묻기」 꼴([그대로] · [적용]) */
+  kid?: string }
 
 /** 8b ⓐ 고르기 재료 — text = 보낼 글, busy = 받는 곳이 일하는 중(엔진 등록부), isOwnKid = 이 세션이 연 하위(앱 부모), confirm = 남의 세션 내리기 한 번 더 묻는 중. 노트 register.md#modeMatch */
 export type MatchAsk = { id: string; text: string; fromMode: string; toMode: string; busy: boolean; isOwnKid: boolean; confirm: boolean }

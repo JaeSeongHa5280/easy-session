@@ -1649,11 +1649,13 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
 
   // 받은 글(위 · 형제 · 다른 세션) · 진행판 새 줄(메인 · 오케) — 줄마다 [보기]는 그 칸을 편다. 할 것이 없으면 줄이 없다
   const nowBox = (isNarrow = false) => {
-    // isWrap = 글을 줄 끝에서 자르지 않고 꺾는다(묻는 줄 — 잘리면 물음이 안 보인다, 380 그림으로 봄)
+    // isWrap = 글을 줄 끝에서 자르지 않고 꺾는다(묻는 줄 — 잘리면 물음이 안 보인다, 380 그림으로 봄).
+    // 0.1.40: 글 칸이 이 폭(칸)보다 좁아지면 단추를 다음 줄 오른쪽으로 내린다 — 좁은 패널(30칸)에서 글이 한두 글자 폭으로 꺾이던 것(12-10 사용자 그림).
+    // 감싸는 상자 없이 줄 하나에 꺾기만 — 패널 크기 최악 시험이 그리기 선 바로 밑이라(감싼 꼴은 +350자로 안전망이 본문을 접음). 아이콘 alt 는 비움(같은 글이 바로 옆 — 읽어 주는 프로그램이 두 번 읽었다 · 도구판 칸 아이콘과 같은 꼴)
     const line = (key: string, icon: QuickIcon, text: string, btn: unknown, side?: unknown, isWrap = false) => (
-      <Box key={key} columnGap={0.5} alignItems="center" minWidth={0} marginTop={0.15}>
-        {mark(ui, icon, text, WARN_LOOK)}
-        <Box flexGrow={1} flexShrink={1} minWidth={0}>
+      <Box key={key} columnGap={0.5} rowGap={0.3} flexWrap="wrap" justifyContent="flex-end" alignItems="center" marginTop={0.15}>
+        {mark(ui, icon, '', WARN_LOOK)}
+        <Box width={isWrap ? 18 : 14} flexGrow={1} flexShrink={0}>
           {isWrap ? <Text>{text}</Text> : <Text wrap="truncate-end">{text}</Text>}
         </Box>
         {side ?? null}

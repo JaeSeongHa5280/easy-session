@@ -160,7 +160,7 @@ import { CLEAN_ASK, CLEAN_TOP, HANDOFF_ASK, MERGE_ASK, REPORT_LINES, TITLE_FORM 
 import { PIN_TOP_KEY, askPinHelp, groupOwnTree, groupTree, pinTopOn, pinTopSweep, pinWhys, pinnedOver, regroupDetached, resetPinWatch, setPinWhy, sideInfo, takePinAsks, unpinUnder, watchPins } from './pin'
 import type { SideInfo } from './pin'
 import { fillsByFlex, hasVscode, isVscodeEntry, isVscodeSurface, lacksClient, padsPane, paneIsCondensed, pressesText, rainbowAsHex, toastsStack } from './vscode'
-import { OPEN_PANE, OPEN_REL_PREFIX, indepAct, indepAskOn, indepKid, openAsking, openCardOf, openPick, openPinFlip, openRel, openReset, openTurnEnd, setIndepAsk } from './open'
+import { OPEN_PANE, OPEN_REL_PREFIX, handoffNote, indepAct, indepAskOn, indepKid, openAsking, openBusy, openCardOf, openFail, openPick, openPinFlip, openRel, openReset, openSeen, openTick, openTurnEnd, setIndepAsk } from './open'
 import type { OpenRel } from './open'
 import { OPEN_PIN_SWITCH, drawIndepAsk, drawOpenAsk, drawOpenPane, pinOf } from './open-card'
 import type { OpenKind } from '../types'
@@ -3587,7 +3587,7 @@ async function takeOverAsKid($: EngineInterface): Promise<void> {
 // 확인 → 떼기 → 원래 그룹 → 고정, 저절로 고정만이면 고정 → 고정 이유 「곁가지」, 그다음 사이드바 그룹으로(설정)
 // 0.1.38 M6: rel = 열기 전에 고른 관계(null = 묻지 않은 길 — 옛 꼴). 독립이면 결과 덧글(Claude 가 뗄 일)을 돌려줄 수 있다 — 노트 register.md#openRel
 // 0.1.39: pinPick = 열기 카드에서 고른 고정(없으면 설정 규칙)
-async function newChild($: EngineInterface, text: string, rel: OpenKind | null = null, pinPick?: boolean): Promise<string | void> {
+export async function newChild($: EngineInterface, text: string, rel: OpenKind | null = null, pinPick?: boolean): Promise<string | void> {
   const selfId = await selfAppId($)
   if (!selfId) return
   // 결과 글의 「session_id: local_…」 를 먼저 — 글에 다른 세션 id 가 섞여도(연결 목록 등) 그쪽을 안 집게
@@ -3601,7 +3601,7 @@ async function newChild($: EngineInterface, text: string, rel: OpenKind | null =
   const handoff = rel === 'handoff' || (rel === null && (marked || isHandoffTitle((await refreshApp($)).get(selfId)?.title, kid?.title)))
   if (handoff) {
     await takeOver($, selfId, kid ?? { id: ids[0]!, group: null, title: null }, bypass, selfId, pinPick)
-    return
+    return rel === 'handoff' ? handoffNote(kid?.id ?? ids[0]!) : undefined
   }
   if (rel === 'indep') return (await indepKid($, kid?.id ?? ids[0]!, pinPick)) ?? undefined
   if (rel !== null && kid) await $.store.set(`${OPEN_REL_PREFIX}${kid.id}`, rel)
@@ -4366,6 +4366,7 @@ export const register: Register = on => {
     // 다른 세션이 앱 메타를 바꾸면 새 패널 · 아래 줄을 다시 그린다(노트 register.md#bumpTick)
     $.clock.every(3000, () => {
       void bumpTick($).catch(() => {})
+      void openTick($).catch(() => {})
     })
     $.clock.after(20_000, () => {
       void takeOverAsKid($).catch(err => log($, `새 세션 쪽 인계 실패 — ${String(err)}`))
@@ -4787,15 +4788,19 @@ export const register: Register = on => {
   // 첫 글에 ultrathink(설정 — 0.1.27): 켬이면 보내기 전에 입력 prompt 맨 앞에 낱말(MCP 도구 입력 고쳐 쓰기 — 헤드리스로 서버까지 닿음을 잼, 노트 register.md#firstUltra)
   on('tool.call', { tool: 'mcp__ccd_session__start_session' }, async ($, e, next) => {
     await ensureLang($).catch(() => {})
-    const rel: OpenRel = isOwnCall(next) ? { kind: null } : await openRel($, e as never).catch(err => (log($, `열기 관계 묻기 실패 — ${String(err)}`), { kind: null }))
+    const rel: OpenRel = isOwnCall(next) ? { kind: null } : await openRel($, e as never).catch(err => openFail($, err))
     if (rel.deny !== undefined) return { deny: rel.deny }
     const ultra = withFirstUltra((e as unknown as { prompt?: unknown }).prompt)
     const isUltra = ultra !== null && (await storeOn($, FIRST_ULTRA_KEY).catch(() => false))
-    const r = await next(isUltra ? ({ ...e, prompt: ultra } as typeof e) : e)
+    openBusy(true)
+    const r = await next(isUltra ? ({ ...e, prompt: ultra } as typeof e) : e).finally(() => openBusy(false))
     if (r.deny !== undefined || r.isError) return r
-    // 모델이 읽는 결과 글(text)에 새 id 가 있다 — core 가 아닌 답엔 text 가 없어 결과 값을 본다
-    const note = await newChild($, r.text ?? JSON.stringify(r.result ?? ''), rel.kind, rel.pin).catch(err => log($, `새 자식 세션 처리 실패 — ${String(err)}`))
-    return typeof note === 'string' ? { ...r, context: [...(r.context ?? []), note] } : r
+    // 모델이 읽는 결과 글(text)에 새 id 가 있다 — core 가 아닌 답엔 text 가 없어 결과 값을 본다. 노트 register.md#openAfter — 훅을 거친 세션 표시
+    const text = r.text ?? JSON.stringify(r.result ?? '')
+    openSeen(text)
+    const note = await newChild($, text, rel.kind, rel.pin).catch(err => log($, `새 자식 세션 처리 실패 — ${String(err)}`))
+    const add = [rel.note, typeof note === 'string' ? note : undefined].filter((x): x is string => x !== undefined)
+    return add.length > 0 ? { ...r, context: [...(r.context ?? []), ...add] } : r
   })
   // 하던 일을 새 세션으로 넘길 때(hand_off_to_session)도 같은 스위치로 넘기는 글(remaining_plan) 맨 앞에 낱말.
   // [인계] 단추는 start_session 길이라 위 훅이 맡는다. 노트 register.md#firstUltra
@@ -4803,7 +4808,10 @@ export const register: Register = on => {
     await ensureLang($).catch(() => {})
     const ultra = withFirstUltra((e as unknown as { remaining_plan?: unknown }).remaining_plan)
     const isUltra = ultra !== null && (await storeOn($, FIRST_ULTRA_KEY).catch(() => false))
-    return next(isUltra ? ({ ...e, remaining_plan: ultra } as typeof e) : e)
+    openBusy(true)
+    const r = await next(isUltra ? ({ ...e, remaining_plan: ultra } as typeof e) : e).finally(() => openBusy(false))
+    openSeen(r.text ?? JSON.stringify(r.result ?? ''))
+    return r
   })
 
   // 인계한 옛 주인을 Claude 가 보관할 때 — 붙은 자식을 먼저 떼어 남긴다(같이 보관되지 않게). 노트 register.md#handoff

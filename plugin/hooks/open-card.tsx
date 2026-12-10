@@ -40,14 +40,17 @@ export function pinOf(card: OpenCard): boolean {
 
 // [관계] 넷은 고르기만(고른 것 = 주 단추 · 처음 = 추천) · 고른 것 풀이 한 줄 · 「고정해서 열기」 스위치(pinCtl — panel onOff) + [취소] [열기].
 // 띠 단추는 줄 높이보다 커서 줄마다 rowGap(0.1.38 은 간격 0 이라 단추가 겹침). pick = 관계 값('child' 등) · 'open' · 'cancel' · 'pin' · 'nopin'
+// 0.1.40 마: card.kid 가 있으면 「카드 없이 열린 하위」 꼴 — 이미 열린 세션이라 물음 · 고정 이름 · 단추([그대로] [적용])만 다르다(노트 register.md#openAfter)
 export function drawOpenAsk(ui: Ui, card: OpenCard, pick: (value: string) => void, pinCtl: unknown) {
   const { Box, Text, Button } = ui
   const why = kindWhy(card.pick, card.upName)
+  const isAfter = card.kid !== undefined
+  const mark = isAfter ? L('지금', 'as it is') : L('추천', 'recommended')
   return (
     <Box key="es-openask" flexDirection="column" rowGap={0.5} borderStyle="round" borderColor="suggestion" paddingX={1} paddingY={0.3}>
       <Box key="es-openask-head" columnGap={1} alignItems="center" minWidth={0}>
         <Box key="es-openask-q" flexShrink={0}>
-          <Text bold>{L('새 세션을 어떻게 열까요?', 'How should the new session open?')}</Text>
+          <Text bold>{isAfter ? L('카드 없이 열린 세션 — 어떻게 둘까요?', 'Opened without the card — how should it be?') : L('새 세션을 어떻게 열까요?', 'How should the new session open?')}</Text>
         </Box>
         <Box key="es-openask-t" flexShrink={1} minWidth={0}>
           <Text color="subtle" wrap="truncate-end">{L(`「${fitCells(card.title, 40)}」`, `“${fitCells(card.title, 40)}”`)}</Text>
@@ -59,16 +62,16 @@ export function drawOpenAsk(ui: Ui, card: OpenCard, pick: (value: string) => voi
         ))}
       </Box>
       <Box key="es-openask-why" minWidth={0}>
-        <Text color="subtle">{card.pick === card.best ? L(`${why} · 추천`, `${why} · recommended`) : why}</Text>
+        <Text color="subtle">{card.pick === card.best ? `${why} · ${mark}` : why}</Text>
       </Box>
       <Box key="es-openask-foot" columnGap={1} rowGap={0.4} flexWrap="wrap" alignItems="center">
         <Box key="es-openask-pin" columnGap={1} alignItems="center" flexGrow={1}>
-          <Text color="subtle">{L('고정해서 열기', 'Pin when opening')}</Text>
+          <Text color="subtle">{isAfter ? L('고정', 'Pin it') : L('고정해서 열기', 'Pin when opening')}</Text>
           {pinCtl as never}
         </Box>
         <Box key="es-openask-acts" columnGap={1} alignItems="center">
-          <Button key="es-openask-cancel" variant="secondary" label={L('취소', 'Cancel')} onPress={() => pick('cancel')} />
-          <Button key="es-openask-open" variant="primary" label={L('열기', 'Open')} onPress={() => pick('open')} />
+          <Button key="es-openask-cancel" variant="secondary" label={isAfter ? L('그대로', 'Leave it') : L('취소', 'Cancel')} onPress={() => pick('cancel')} />
+          <Button key="es-openask-open" variant="primary" label={isAfter ? L('적용', 'Apply') : L('열기', 'Open')} onPress={() => pick('open')} />
         </Box>
       </Box>
     </Box>

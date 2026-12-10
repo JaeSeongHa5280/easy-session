@@ -219,6 +219,7 @@ export function slimMeta(raw: unknown, id: string): SessionMeta | null {
     ...(queued.length > 0 && { queued }),
     ...(turnsDone !== null && { turnsDone }),
     ...(field(m.scheduledTaskId, str) !== null && { isScheduled: true }),
+    ...(field(m.forkedFromSessionId, str) !== null && { isFork: true }),
     oddFields: odd,
   }
 }
