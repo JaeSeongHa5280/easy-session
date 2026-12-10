@@ -4,13 +4,18 @@ All notable changes to easy-session. Versions follow [Semantic Versioning](https
 
 **Update:** send Claude `Update this plugin: easy-session (claude plugin marketplace update easy-session, then claude plugin update easy-session@easy-session)`, or run those two lines in a shell, then restart Claude — see [Update](README.md#update).
 
+## [0.1.41] — 2026-12-10
+
+### Fixed
+- A session a suggested-task card started with this conversation carried over (a fork the app makes) didn't get the "Opened without the card" card. 0.1.40 took such a session for a fork you made yourself and didn't ask. Now only forks you make in the sidebar are skipped.
+
 ## [0.1.40] — 2026-12-10
 
 ### Added
 - **Asks about a session that opened without the card** — a session opened without going through Claude, such as with **Start session** on a suggested-task card, never passes the opening card. When one appears under this session, a card above the input comes up about 20 seconds later. Pick **Child** or **Independent**, set the **Pin it** switch and press **Apply**; **Leave it** closes the card without changing anything. Forks you make yourself aren't asked about.
 
 ### Changed
-- **Waiting on the opening card** — after 10 minutes without an answer, the card closes and Claude Code's question dialog asks instead. The desktop app ends a turn that has waited about 16 minutes with no output; when that happened, the session didn't open and the sidebar could keep a "session not found" row. The question dialog is taken not to be ended this way (not yet measured).
+- **Waiting on the opening card** — after 10 minutes without an answer, the card closes and Claude Code's question dialog asks instead. The desktop app ends a turn that has waited about 16 minutes with no output; when that happened, the session didn't open and the sidebar could keep a "session not found" row. The question dialog isn't ended this way (checked on 2026-12-10 with an 18-minute wait in the desktop app).
 - **Claude is told when you open as Independent or Handover** — the result Claude reads gets one line: with Independent, that no reports come back to this session; with Handover, that the new session takes this session's place. Before, Claude could say the result would come back here even for an independent session.
 - **Why it couldn't ask** — when neither the card nor the question dialog can be shown, a notice says why, and the result Claude reads carries the same reason.
 

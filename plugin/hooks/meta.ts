@@ -173,6 +173,10 @@ function receiptOf(v: unknown): Receipt | null {
   }
 }
 
+function isHandFork(forkFrom: string | null, forkAt: string | null, spawnFrom: string | null): boolean {
+  return forkFrom !== null && (forkAt !== null || forkFrom !== spawnFrom)
+}
+
 export function slimMeta(raw: unknown, id: string): SessionMeta | null {
   const m = obj(raw)
   if (!m) return null
@@ -219,7 +223,8 @@ export function slimMeta(raw: unknown, id: string): SessionMeta | null {
     ...(queued.length > 0 && { queued }),
     ...(turnsDone !== null && { turnsDone }),
     ...(field(m.scheduledTaskId, str) !== null && { isScheduled: true }),
-    ...(field(m.forkedFromSessionId, str) !== null && { isFork: true }),
+    // 메시지 지점 없음 — 이 PC 5 중 2, 12-10 잼) 메시지 지점(forkedAtMessageUuid)이 있거나 원본이 연 세션과 다를 때만 사람 포크로 본다
+    ...(isHandFork(field(m.forkedFromSessionId, str), field(m.forkedAtMessageUuid, str), fromId) && { isFork: true }),
     oddFields: odd,
   }
 }
