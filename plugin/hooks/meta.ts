@@ -1,4 +1,4 @@
-import type { AdvisorCall, AdvisorOnce, AdvisorShare, BoardFile, ContextInfo, DraftSignal, EndRecord, Family, FamilyRow, HeldBox, HeldReport, HeldSeen, OpenRow, OutItem, OutsideEntry, PeerRel, PeerSender, QueuedNote, Receipt, RegistryEntry, RelayFound, RelayMark, RelayPending, RelayWay, ReportState, RulesTurn, SendKind, SendPlace, SentKindItem, SentRow, SentState, SessionMeta, TreeLinks } from '../types'
+import type { BoardFile, ContextInfo, DraftSignal, EndRecord, Family, FamilyRow, HeldBox, HeldReport, HeldSeen, OpenRow, OutItem, OutsideEntry, PeerRel, PeerSender, QueuedNote, Receipt, RegistryEntry, RelayFound, RelayMark, RelayPending, RelayWay, ReportState, RulesTurn, SendKind, SendPlace, SentKindItem, SentRow, SentState, SessionMeta, TreeLinks } from '../types'
 import { L } from './i18n'
 
 export const INDEX_FILE = 'archived-sessions.idx'
@@ -562,64 +562,6 @@ export function scopeOf(title: string): string | null {
   const m = /^\s*\[([^\]]{1,60})\]/.exec(title)
   const s = m ? m[1]!.trim() : ''
   return s === '' ? null : s
-}
-
-export function parseAdvisorShare(text: string): AdvisorShare | null {
-  try {
-    const j = obj(JSON.parse(text))
-    const n = num(j?.n)
-    const usd = num(j?.usd)
-    if (j?.v !== 1 || n === null || usd === null || n < 0 || usd < 0) return null
-    return { n, usd, at: num(j.at) ?? 0 }
-  } catch {
-    return null
-  }
-}
-
-export function parseAdvisorOnce(text: string): AdvisorOnce | null {
-  try {
-    const j = obj(JSON.parse(text))
-    const ctx = num(j?.ctx)
-    const raw = obj(j?.usd)
-    if (j?.v !== 1 || ctx === null || ctx <= 0 || raw === null) return null
-    const usd: Record<string, number> = {}
-    for (const [k, v] of Object.entries(raw)) {
-      const x = num(v)
-      if (x !== null && x >= 0) usd[k] = x
-    }
-    return Object.keys(usd).length === 0 ? null : { ctx, usd, at: num(j.at) ?? 0 }
-  } catch {
-    return null
-  }
-}
-
-export function parseAdvisorCalls(text: string): AdvisorCall[] | null {
-  try {
-    const list = obj(JSON.parse(text))?.calls
-    if (!Array.isArray(list)) return null
-    const out: AdvisorCall[] = []
-    for (const x of list) {
-      const c = obj(x)
-      const at = num(c?.at)
-      if (!c || typeof c.id !== 'string' || at === null) continue
-      out.push({
-        id: c.id,
-        at,
-        input: num(c.input),
-        output: num(c.output),
-        model: typeof c.model === 'string' ? c.model : null,
-        kind: typeof c.kind === 'string' ? c.kind : 'unknown',
-        code: typeof c.code === 'string' ? c.code : null,
-        isAgent: c.isAgent === true,
-        doing: typeof c.doing === 'string' ? c.doing : null,
-        tools: Array.isArray(c.tools) ? c.tools.filter((t): t is string => typeof t === 'string') : [],
-        after: typeof c.after === 'string' ? c.after : null,
-      })
-    }
-    return out
-  } catch {
-    return null
-  }
 }
 
 export function buildFamilies(metas: ReadonlyMap<string, SessionMeta>, o: FamilyOptions): Family[] {

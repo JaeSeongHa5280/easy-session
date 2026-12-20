@@ -33,11 +33,6 @@ export function kindWhy(k: OpenKind, up: string | null): string {
 /** 고정 스위치 key — register.tsx ui.message 가 받는다(앞머리는 panel.tsx QUICK_SWITCH 와 같아야 이지 컴팩트 훅이 넘긴다 — panel.md#onOff) */
 export const OPEN_PIN_SWITCH = 'es-sw-open-pin'
 
-/** 지금 고정 값 — 사람이 스위치를 안 건드렸으면 고른 관계의 처음 값(규칙) */
-export function pinOf(card: OpenCard): boolean {
-  return card.pin ?? card.pinBy[card.pick]
-}
-
 // [관계] 넷은 고르기만(고른 것 = 주 단추 · 처음 = 추천) · 고른 것 풀이 한 줄 · 「고정해서 열기」 스위치(pinCtl — panel onOff) + [취소] [열기].
 // 띠 단추는 줄 높이보다 커서 줄마다 rowGap(0.1.38 은 간격 0 이라 단추가 겹침). pick = 관계 값('child' 등) · 'open' · 'cancel' · 'pin' · 'nopin'
 // 0.1.40 마: card.kid 가 있으면 「카드 없이 열린 하위」 꼴 — 이미 열린 세션이라 물음 · 고정 이름 · 단추([그대로] [적용])만 다르다(노트 register.md#openAfter)

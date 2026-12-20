@@ -4,35 +4,6 @@ export type NavNode = { alias: string; label: string; sessionId: string; isDone:
 /** $.store 'pane': 패널을 연 묶음. 같은 묶음 세션만 따라 연다(관계없는 세션엔 안 뜬다) */
 export type StoredPane = { group: string | null }
 
-/** 이 계정의 요금 갈래 — 'sub' 구독(5시간 · 7일 창이 옴), 'rate' 토큰마다 요금(응답이 있었는데 창이 없음). 노트 register.md#plan */
-export type PlanKind = 'sub' | 'rate'
-
-/** $.store 'plan': 모든 세션이 같이 보는 마지막 판정 — 첫 응답 전 세션이 쓴다 */
-export type StoredPlan = { kind: PlanKind; at: number }
-
-/** 이 세션에서 advisor 가 불린 수(하위 에이전트 포함) · 마지막 때 — <자료 폴더>/advisor/<앱 세션 id>.json. 노트 register.md#advisorUse */
-export type AdvisorUse = { n: number; lastAt: number | null }
-
-/**
- * advisor 호출 한 번 — 결과까지 온 것만, 세션 기록에서 읽어 메모리에만 둔다(tools/advisor-times.mjs — 노트 register.md#advisorTimes).
- * 조언 내용 · 물음은 없다. at = 호출 줄 시각(ms), input · output = 그 호출 토큰(못 찾으면 null), kind = 결과 꼴, doing = 호출 직전 글 꼬리,
- * tools · after = 직후 도구 이름 · 직후 첫 글 앞부분
- */
-export type AdvisorCall = {
-  id: string
-  at: number
-  input: number | null
-  output: number | null
-  model: string | null
-  kind: string
-  /** 오류 결과의 까닭(error_code — 0.1.38 M5, 옛 출력엔 없음) */
-  code?: string | null
-  isAgent: boolean
-  doing: string | null
-  tools: readonly string[]
-  after: string | null
-}
-
 /** 앱 세션 메타에서 쓰는 칸만 — 없거나 꼴이 다른 칸은 null(노트 meta.md#slimMeta) */
 export type SessionMeta = {
   id: string
@@ -175,11 +146,6 @@ export type TreeLinks = { owners: ReadonlyMap<string, string>; succ: ReadonlyMap
 /** 오케의 진행판 — <자료 폴더>/boards/<오케 id>.json(경로 · 본 줄 앞 60자 모음). 경로가 빈 글이면 안 정함. 노트 meta.md#board */
 export type BoardFile = { path: string; seen: string[] }
 
-/** advisor 공용 파일(이지 컴팩트가 씀) — <설정 폴더>/plugins/data/advisor-use/<엔진 세션 id>.json. 노트 meta.md#parseAdvisorShare */
-export type AdvisorShare = { n: number; usd: number; at: number }
-/** advisor 한 번 값 어림(이지 컴팩트가 씀) — 같은 폴더의 <엔진 세션 id>.once.json. usd = 별칭(sonnet · opus · fable) → 달러, ctx = 셈에 쓴 컨텍스트. 노트 meta.md#parseAdvisorOnce */
-export type AdvisorOnce = { ctx: number; usd: Record<string, number>; at: number }
-
 /** 앱 묶음 하나 — spawnedFrom 을 따라 맨 위 세션까지 */
 export type Family = {
   rootId: string
@@ -262,8 +228,8 @@ export type ReportState = { on: boolean; isSet: boolean; from: string | null }
  * 데스크톱 패널 화면 상태(이 세션) — 보는 쪽([세션 도구] · [설정] — 0.1.25 에서 [전체]를 뺌, 옛 저장 값 'all' 은 첫 탭으로 그림) · ⋯ 메뉴를 연 줄 · 원격이 켜진 것을 본 id · 보내는 곳(줄 id, 「메시지 보내기」
  * 칸이면 'to:' + id) · 카드 · 보낼 글 · 펼친 접힘(open: · rest: · ended: · arch: + 묶음 맨 위 id, shut: · msgs: + 줄 id,
  * sibs · kids = 「이 세션」 쪽 목록 나머지, held: + 메시지 열쇠 = 펼친 내용(한 번에 하나), help: + 칸 이름 = ? 를 눌러 편 설명,
- * board-lines · board-edit · adopt, adv-more = 어드바이저 칸 이전 줄) · 세션 관리에서 묻는 중(끝내기 · 보관 — 0.1.5) ·
- * 도구판에서 편 칸 하나(0.1.26 — 칸 열쇠 msg · col · inq · rep · brd · role · cmd · adv · mgr, null = 닫음) ·
+ * board-lines · board-edit · adopt — 옛 adv-more(어드바이저 칸 이전 줄)는 0.1.42 에 뺌, 남은 값은 쓰는 곳이 없어 그대로 둠) · 세션 관리에서 묻는 중(끝내기 · 보관 — 0.1.5) ·
+ * 도구판에서 편 칸 하나(0.1.26 — 칸 열쇠 msg · col · inq · rep · brd · role · cmd · mgr, null = 닫음 — 'adv' 는 0.1.42 에 뺌) ·
  * remoteBad = 원격 상태를 못 읽은 이 세션 id(0.1.29 ② F1 — 「고정 · 보관」 칸 Remote Control 스위치 흐림, 옛 판 상태엔 없음)
  */
 export type PanelUi = {
@@ -291,9 +257,9 @@ export type PanelUi = {
 /** 새 세션 열기 관계(0.1.38 M6) — 자식 · 형제(위 세션이 대신 엶) · 인계 · 독립(맨 위). 노트 register.md#openRel */
 export type OpenKind = 'child' | 'sibling' | 'handoff' | 'indep'
 
-/** 열기 관계 띠 카드 — kinds = 고를 수 있는 것, best = 추천, pick = 지금 고른 것(처음 = 추천 — 0.1.39 고르기), pinBy = 관계마다 고정 처음 값(규칙),
- * pin = 사람이 스위치로 고른 고정(null = 안 건드림 → pinBy[pick]), up = 위 세션(형제를 고를 수 있을 때), isEnded = 이 세션에 끝남 기록 */
-export type OpenCard = { title: string; kinds: OpenKind[]; best: OpenKind; pick: OpenKind; pinBy: Record<OpenKind, boolean>; pin: boolean | null; up: string | null; upName: string | null; isEnded: boolean
+/** 열기 관계 띠 카드 — kinds = 고를 수 있는 것, best = 추천, pick = 지금 고른 것(처음 = 추천 — 0.1.39 고르기),
+ * pin = 고정해서 열까(처음 = 추천 관계의 규칙, 그 뒤엔 스위치를 누를 때만 바뀜 — 관계를 바꿔도 그대로, 0.1.42), up = 위 세션(형제를 고를 수 있을 때), isEnded = 이 세션에 끝남 기록 */
+export type OpenCard = { title: string; kinds: OpenKind[]; best: OpenKind; pick: OpenKind; pin: boolean; up: string | null; upName: string | null; isEnded: boolean
   /** 카드 없이 열린 하위(0.1.40 마 — 추천 작업 「세션 시작」 등)의 id — 있으면 「열린 뒤 묻기」 꼴([그대로] · [적용]) */
   kid?: string }
 
@@ -345,20 +311,10 @@ declare module 'claude-code' {
       selfGroup: string | null
       /** 이 세션에 트리 패널을 열어 두었는가 */
       isOpen: boolean
-      /** advisor 를 fable 로 켤지 묻는 카드를 입력창 위 띠에 띄웠는가 — [켜기] · ✕ · 다른 값 고르기로 닫는다 */
-      fableAsk: boolean
       /** 새 세션 열기 관계를 묻는 띠 카드(0.1.38 M6) — 훅이 판 기다림으로 멈춘 동안만. 노트 register.md#openRel */
       openAsk: OpenCard | null
       /** 「이 세션을 독립으로」 확인 카드를 띠에 띄웠는가(0.1.38 M7). 노트 register.md#indep */
       indepAsk: boolean
-      /** 이 세션이 본 요금 갈래 — 구독 창을 한 번 보면 'sub' 로 남는다(노트 register.md#plan) */
-      plan: PlanKind | null
-      /** 이 세션에서 advisor 가 불린 수 · 마지막 때 — null 은 저장 파일을 아직 안 읽음(노트 register.md#advisorUse) */
-      advisorUse: AdvisorUse | null
-      /** 지금 메인 차례 안에서 advisor 가 불린 때 — 메인 차례가 끝나면 지운다(그동안 그림이 손짓 꼴) */
-      advisorTurn: number | null
-      /** 메인 요청이 쓴 모델(하위 에이전트 요청은 안 씀) — advisor 가 이 세션 메인에 걸리는지 가른다 */
-      mainModel: string | null
       /** 입력창 글에 ultrathink 낱말이 있는가 — 입력창 위 단추 꼴(노트 register.md#ultrathink) */
       ultraOn: boolean
       /** 지금 본 대화 차례 글에 ultrathink 낱말이 들어갔는가 — 채팅 작업 줄 글 앞 「ultrathink · 」(0.1.26 — 노트 register.md#ultraSpinner) */

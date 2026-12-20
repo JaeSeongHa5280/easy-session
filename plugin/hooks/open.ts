@@ -8,7 +8,7 @@ import { TOP, kindTag, withTree } from './meta'
 import { fitCells } from './tree'
 import { HANDOFF_MS, HANDOFF_PREFIX, OWNER_PREFIX, ask, autoPinOn, bumpApp, callApp, isBypass, isHandoffTitle, log, newChild, refreshApp, refreshEnded, selfAppId, storeLinks, toast } from './register'
 import { pinnedOver, setPinWhy, unpinUnder } from './pin'
-import { KIND_NAME, kindWhy, pinOf } from './open-card'
+import { KIND_NAME, kindWhy } from './open-card'
 
 const openAsk = atom({ plugin: 'easy-session', key: 'openAsk' } as const, null)
 const indepAsk = atom({ plugin: 'easy-session', key: 'indepAsk' } as const, false)
@@ -107,7 +107,7 @@ export async function openPick($: EngineInterface, value: string): Promise<void>
   if (!isWaiting && after?.kid) {
     liveCard = null
     await update($, openAsk, () => null)
-    if (value === 'open') await openAfterApply($, after.kid, after.pick, pinOf(after))
+    if (value === 'open') await openAfterApply($, after.kid, after.pick, after.pin)
     return
   }
   bandPick = value
@@ -147,8 +147,8 @@ async function openAfterScan($: EngineInterface): Promise<void> {
     if (m.createdAt < scanFrom || now - m.createdAt < AFTER_GRACE_MS) continue
     seenKids.add(m.id)
     const auto = await autoPinOn($)
-    const pinBy: Record<OpenKind, boolean> = { child: auto && !(await pinnedOver($, selfId)), sibling: false, handoff: false, indep: false }
-    liveCard = { title: m.title, kinds: ['child', 'indep'], best: 'child', pick: 'child', pinBy, pin: null, up: null, upName: null, isEnded: false, kid: m.id }
+    const pin = auto && !(await pinnedOver($, selfId))
+    liveCard = { title: m.title, kinds: ['child', 'indep'], best: 'child', pick: 'child', pin, up: null, upName: null, isEnded: false, kid: m.id }
     await update($, openAsk, () => liveCard)
     return
   }
@@ -156,7 +156,7 @@ async function openAfterScan($: EngineInterface): Promise<void> {
 
 /** 고정 스위치 누름(switch.tsx → register ui.message) — 지금 값을 뒤집고 그 값을 돌려준다 */
 export async function openPinFlip($: EngineInterface): Promise<boolean> {
-  const on = !(liveCard !== null && pinOf(liveCard))
+  const on = liveCard?.pin !== true
   if (liveCard !== null) {
     liveCard = { ...liveCard, pin: on }
     await update($, openAsk, () => liveCard)
@@ -165,7 +165,7 @@ export async function openPinFlip($: EngineInterface): Promise<boolean> {
 }
 
 /** 고를 수 있는 것 · 추천 — 자식 = 이 세션에 끝남 기록이 없을 때 · 형제 = 위(세션 트리)가 있고 살아 있을 때 · 인계 · 독립 = 늘.
- * 고정 처음 값(0.1.39 ★) = 지금 규칙: 자식 · 형제 = 「저절로 고정」 켬이고 「고정은 위 세션만」에 안 걸림(형제는 위 세션 기준) · 인계 = 이 세션이 고정이었나 · 독립 = 끔 */
+ * 고정 처음 값 = 추천 관계의 규칙(0.1.39 ★): 자식 = 「저절로 고정」 켬이고 「고정은 위 세션만」에 안 걸림 · 인계 = 이 세션이 고정이었나 · 독립 = 끔. 관계를 바꿔도 안 바뀐다(0.1.42) */
 async function cardOf($: EngineInterface, selfId: string, title: string): Promise<OpenCard> {
   const tree = withTree(await refreshApp($), await storeLinks($))
   const ended = await refreshEnded($)
@@ -176,14 +176,8 @@ async function cardOf($: EngineInterface, selfId: string, title: string): Promis
   const upLive = up !== undefined && !up.isArchived && ended.get(up.id)?.ended !== true
   const kinds = KINDS.filter(k => (k === 'child' ? !isEnded : k === 'sibling' ? upLive : true))
   const best: OpenKind = isHandoffTitle(me?.title, title) ? 'handoff' : isEnded ? 'indep' : 'child'
-  const auto = await autoPinOn($)
-  const pinBy: Record<OpenKind, boolean> = {
-    child: auto && !(await pinnedOver($, selfId)),
-    sibling: auto && upLive && upId !== null && !(await pinnedOver($, upId)),
-    handoff: me?.isStarred === true,
-    indep: false,
-  }
-  return { title, kinds, best, pick: best, pinBy, pin: null, up: upLive ? upId : null, upName: upLive ? fitCells(up?.title ?? '', 24) : null, isEnded }
+  const pin = best === 'handoff' ? me?.isStarred === true : best === 'child' && (await autoPinOn($)) && !(await pinnedOver($, selfId))
+  return { title, kinds, best, pick: best, pin, up: upLive ? upId : null, upName: upLive ? fitCells(up?.title ?? '', 24) : null, isEnded }
 }
 
 /** 사람에게 묻기 — 띠가 보이는 표면이면 띠 카드(판 기다림 — 10분, 넘으면 질문 창으로 · 0.1.40), 폰이 붙었거나 띠가 없으면 엔진 질문 창.
@@ -206,7 +200,7 @@ async function pickOf($: EngineInterface, card: OpenCard): Promise<Picked | 'can
       const v = bandPick ?? (typeof r.value === 'string' ? r.value : null)
       if (v === 'open') {
         const c = liveCard ?? card
-        return { kind: c.pick, pin: pinOf(c) }
+        return { kind: c.pick, pin: c.pin }
       }
       // [취소] · 멈춘 차례 · 누른 것 없이 판이 다른 길로 닫힘 = 취소(★ — [취소]가 생겨 「답 없음 = 엶」을 안 씀). 판을 놓을 표면이 없어 바로 돌아오면 질문 창으로
       if (v === SWITCH) {
@@ -261,8 +255,19 @@ export function openFail($: EngineInterface, err: unknown): OpenRel {
   return unasked($, null, L(`묻다가 오류(${String(err).slice(0, 120)})`, `an error while asking (${String(err).slice(0, 120)})`))
 }
 
+function ownCard(title: string): OpenRel {
+  return {
+    kind: null,
+    deny: L(
+      `easy-session: 추천 작업 카드(initiation "own_initiative")는 막았습니다 — 그 카드를 누르면 앱이 바로 열어 easy-session 이 새 세션 관계(자식 · 형제 · 인계 · 독립)와 고정을 묻지 못합니다. 카드를 다시 만들지 말고, 「${title}」을 새 세션으로 할지 사용자에게 한 줄로 물어보세요(글로, 또는 마무리 상자 물음과 답 단추로 — 앱의 새 세션 단추(new_session)는 쓰지 마세요). 사용자가 열자고 하면 start_session 을 initiation "user_asked" 로 부르세요 — easy-session 이 열기 전에 묻습니다.`,
+      `easy-session: suggested-task cards (initiation "own_initiative") are blocked — pressing one opens the session right away, so easy-session can't ask how to open it (child, sibling, handover, independent) or whether to pin it. Don't make the card again; ask the user in one line whether to do “${title}” in a new session (in text, or with the wrap-up question and a reply button — not the app's new-session action, new_session). If they say yes, call start_session with initiation "user_asked" — easy-session asks before opening.`,
+    ),
+  }
+}
+
 export async function openRel($: EngineInterface, e: { title?: unknown; prompt?: unknown; initiation?: unknown; proposal_id?: unknown; agentId?: unknown }): Promise<OpenRel> {
-  if (e.agentId !== undefined || (e.initiation === 'own_initiative' && e.proposal_id === undefined)) return { kind: null }
+  if (e.agentId !== undefined) return { kind: null }
+  if (e.initiation === 'own_initiative' && e.proposal_id === undefined) return ownCard(typeof e.title === 'string' ? e.title : '')
   const selfId = await selfAppId($)
   if (!selfId) return unasked($, null, L('이 세션을 앱 세션 목록에서 못 찾음', "couldn't find this session in the app's session list"))
   const title = typeof e.title === 'string' ? e.title : ''

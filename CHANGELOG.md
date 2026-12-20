@@ -4,6 +4,16 @@ All notable changes to easy-session. Versions follow [Semantic Versioning](https
 
 **Update:** send Claude `Update this plugin: easy-session (claude plugin marketplace update easy-session, then claude plugin update easy-session@easy-session)`, or run those two lines in a shell, then restart Claude — see [Update](README.md#update).
 
+## [0.1.42] — 2026-12-21
+
+### Changed
+- **Suggested-task cards are blocked** — when Claude tries to make a suggested-task card, easy-session refuses it. Pressing such a card made the app open the session right away, without the opening card, so you couldn't pick the relation or the pin. Instead Claude asks you in one line whether to do it in a new session, and if you say yes the opening card comes up.
+- **Pinning and unpinning this session right away** — it now tries the app right away outside Bypass permissions too. When the desktop app sends it back in auto mode ("Have Claude make the call"), easy-session hands the request straight to Claude instead of the prompt box, and Claude pins it — no need to send anything, at the cost of one request to Claude.
+- **The pin stays put when you change the relation** — on the opening card, switching between Child, Sibling, Handover and Independent no longer moves the **Pin when opening** switch. Before, unless you had pressed the switch yourself, it jumped to each relation's own default — for example, a switch that was on turned off when you picked Independent.
+
+### Removed
+- **The advisor features** — Claude Code's advisor shuts down on 2027-01-05, so every advisor feature in easy-session is gone: the advisor chip on the line above the input (the figure, the model choice, the count and cost), the fable confirm card, the Advisor tile in Session tools (nine tiles become eight), the advisor choice in Settings, the advisor rate-limit notice, and reading easy-compact's advisor file. The Settings group **Screen · advisor** is now **Screen**. The line above the input starts with Pin, `ultrathink` and Forward. If your saved list of items still has advisor, just that item drops out quietly. Advisor data written before (`advisor/` in the data folder) isn't deleted, and is no longer read or written; after `/clear` in a VS Code or terminal session it isn't copied either.
+
 ## [0.1.41] — 2026-12-10
 
 ### Fixed

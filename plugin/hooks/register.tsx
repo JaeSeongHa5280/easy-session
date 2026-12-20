@@ -6,9 +6,7 @@
 import { atom, read, update } from 'claude-code'
 import type { CommandInfo, EngineInterface, FsEntry, Register } from 'claude-code'
 
-import type { AdvisorCall, AdvisorOnce, AdvisorShare, AdvisorUse, BoardFile, ChangeGroup, CleanScan, EndRecord, EndedKid, LowerJob, MatchAsk, OpenRow, OutItem, RegistryEntry, RelayFound, RelayMark, RelayPending, HeldBox, HeldReport, NavNode, PanelUi, PlanKind, PreAsk, SendKind, SessionMeta, StoredPlan, TreeLinks, UpdateState } from '../types'
-import type { AdvisorPose } from './advisor-char'
-import { ADVISORS, ADVISOR_LIMIT_TOAST, advisorAlias, advisorErrorCodes, advisorKeptToast, advisorToast, readAdvisorAnswer } from './advisor-say'
+import type { BoardFile, ChangeGroup, CleanScan, EndRecord, EndedKid, LowerJob, MatchAsk, OpenRow, OutItem, RegistryEntry, RelayFound, RelayMark, RelayPending, HeldBox, HeldReport, NavNode, PanelUi, PreAsk, SendKind, SessionMeta, TreeLinks, UpdateState } from '../types'
 import {
   asObj,
   jsonOf,
@@ -36,9 +34,6 @@ import {
   ownerChoices,
   pinWhyOf,
   scopeOf,
-  parseAdvisorCalls,
-  parseAdvisorOnce,
-  parseAdvisorShare,
   parseBoard,
   parseContextReport,
   parseEndRecord,
@@ -150,19 +145,19 @@ import {
   kindOfText,
 } from './meta'
 import type { AppFolder, LeftMsgs, PinWhy, SentItem, SessionRole } from './meta'
-import { ADV_FOLD, AUTO_SWITCH, COMPOSE_AT, DESKTOP_LOOK, MD_LOCK_SWITCH, MENTION_SWITCH, MGR_SWITCH, NAMES_SWITCH, PEER_SWITCH, QUICK_ITEMS, RULES_SWITCH, QUICK_SWITCH, SEND_MAIN, SEND_MISS, SEND_NONE, TOOL_START, bareTitle, compactWins, drawFableAsk, drawPanel, drawPanelBare, drawQuickRow, josa, onOff, sendPad, shortTitle } from './panel'
-import type { AdvisorLog, AdvisorMark, Choice, FableActs, HeldPick, MdLockView, PanelActs, PanelLook, PanelView, QuickActs, QuickItem, QuickView, SendActs, SlashCmd, UpdView } from './panel'
+import { AUTO_SWITCH, COMPOSE_AT, DESKTOP_LOOK, MD_LOCK_SWITCH, MENTION_SWITCH, MGR_SWITCH, NAMES_SWITCH, PEER_SWITCH, QUICK_ITEMS, RULES_SWITCH, QUICK_SWITCH, SEND_MAIN, SEND_MISS, SEND_NONE, TOOL_START, bareTitle, compactWins, drawPanel, drawPanelBare, drawQuickRow, josa, onOff, sendPad, shortTitle } from './panel'
+import type { Choice, HeldPick, MdLockView, PanelActs, PanelLook, PanelView, QuickActs, QuickItem, QuickView, SendActs, SlashCmd, UpdView } from './panel'
 import { changeRange, changelogItems, changelogVersionsBetween, installedFrom, isFolderMarket, isMarketName, marketVersionOf, pluginDataId, syncedFrom, updateAskText, versionGt } from './paths'
 import { L, bothLangs, isKorean, lang, plural, setLang } from './i18n'
 import type { Lang } from './i18n'
 import { fitCells, paneFollows } from './tree'
 import { CLEAN_ASK, CLEAN_TOP, HANDOFF_ASK, MERGE_ASK, REPORT_LINES, TITLE_FORM } from './asks'
-import { PIN_TOP_KEY, askPinHelp, groupOwnTree, groupTree, pinTopOn, pinTopSweep, pinWhys, pinnedOver, regroupDetached, resetPinWatch, setPinWhy, sideInfo, takePinAsks, unpinUnder, watchPins } from './pin'
+import { PIN_TOP_KEY, askPinHelp, groupOwnTree, groupTree, pinTopOn, pinTopSweep, pinWhys, pinnedOver, regroupDetached, resetPinWatch, selfPin, setPinWhy, sideInfo, takePinAsks, unpinUnder, watchPins } from './pin'
 import type { SideInfo } from './pin'
 import { fillsByFlex, hasVscode, isVscodeEntry, isVscodeSurface, lacksClient, padsPane, paneIsCondensed, pressesText, rainbowAsHex, toastsStack } from './vscode'
 import { OPEN_PANE, OPEN_REL_PREFIX, handoffNote, indepAct, indepAskOn, indepKid, openAsking, openBusy, openCardOf, openFail, openPick, openPinFlip, openRel, openReset, openSeen, openTick, openTurnEnd, setIndepAsk } from './open'
 import type { OpenRel } from './open'
-import { OPEN_PIN_SWITCH, drawIndepAsk, drawOpenAsk, drawOpenPane, pinOf } from './open-card'
+import { OPEN_PIN_SWITCH, drawIndepAsk, drawOpenAsk, drawOpenPane } from './open-card'
 import type { OpenKind } from '../types'
 
 const PANE = 'easy-session'
@@ -180,16 +175,6 @@ const PANEL_UI_START: PanelUi = { view: 'self', tool: TOOL_START, open: null, re
 const panelUi = atom({ plugin: 'easy-session', key: 'panelUi' } as const, PANEL_UI_START)
 
 const appTick = atom({ plugin: 'easy-session', key: 'appTick' } as const, 0)
-
-const fableAsk = atom({ plugin: 'easy-session', key: 'fableAsk' } as const, false)
-
-const plan = atom({ plugin: 'easy-session', key: 'plan' } as const, null)
-
-const advisorUse = atom({ plugin: 'easy-session', key: 'advisorUse' } as const, null)
-
-const advisorTurn = atom({ plugin: 'easy-session', key: 'advisorTurn' } as const, null)
-
-const mainModel = atom({ plugin: 'easy-session', key: 'mainModel' } as const, null)
 
 const ultraOn = atom({ plugin: 'easy-session', key: 'ultraOn' } as const, false)
 /** 지금 본 대화 차례 글에 ultrathink 가 들어갔나 — 채팅 작업 줄 글 앞 「ultrathink · 」(0.1.26 — 노트 register.md#ultraSpinner) */
@@ -1625,9 +1610,9 @@ async function unstickPane($: EngineInterface): Promise<void> {
 
 // 나와(0.1.5 재기 — 0.972 ~ 0.998) 그린 길이 약 7.8만 = 그려진 적 있는 8.1만 아래(기억 reference_mod_pane_size_limit — 9.6만 거부)
 const DRAW_CAP = 80_000
-/** 비우는 접힘 — 메시지 본문 · ? 설명 · 진행판 새 줄 · 밑으로 붙이기 · 첫 탭 목록 나머지 · 남은 자료 목록 · advisor 이전 줄(0.1.26 — 메시지 보내기 접힘은 칸이 되어 뺌, 마지막엔 편 칸을 닫는다) */
+/** 비우는 접힘 — 메시지 본문 · ? 설명 · 진행판 새 줄 · 밑으로 붙이기 · 첫 탭 목록 나머지 · 남은 자료 목록(0.1.26 — 메시지 보내기 접힘은 칸이 되어 뺌, 마지막엔 편 칸을 닫는다) */
 // 0.1.29 ③ ⓒ: 하위 줄 아래(손자 이하) 펼침 under: · under-all: 도(panel UNDER_FOLD — 앞머리 under 하나로 둘 다)
-const HEAVY_FOLDS = ['msgs:', 'held:', 'help:', 'board-lines', 'adopt', 'sibs', 'kids', 'clean-list', 'adv-more', 'under']
+const HEAVY_FOLDS = ['msgs:', 'held:', 'help:', 'board-lines', 'adopt', 'sibs', 'kids', 'clean-list', 'under']
 /** 「세션 도구」 쪽 칸마다 가르는 보낸 글(앱 도착 기록 최근 것) 수 */
 const SENT_ROWS = 12
 
@@ -1700,7 +1685,6 @@ async function loadPanelView($: EngineInterface, pu: PanelUi, surface?: string):
   // 0.1.29 ③ F14: 패널에서 뗀 세션은 주인 맨 위(TOP)를 적는다 — 고르기 목록엔 그 값이 없어 「앱 관계대로」 자리로 읽는다
   const ownNow = links.owners.get(s.selfId)
   const upPick = s.isApp && role === 'solo' ? { value: ownNow === undefined || ownNow === TOP ? APP_OWNER : ownNow, choices: ownerChoices(tree, s.selfId, orche).filter(id => orche.has(id)) } : null
-  const advisor = await advisorOf($)
   const canDetach = new Set<string>()
   const opened = new Set<string>()
   for (const m of s.metas.values()) {
@@ -1763,8 +1747,6 @@ async function loadPanelView($: EngineInterface, pu: PanelUi, surface?: string):
       names: await namesOn($),
       display: displayChoice(await displayOf($)),
       lang: await langChoice($),
-      advisor: advisorChoice(advisor),
-      isWorking,
       autoPin: await autoPinOn($),
       autoDetach: await autoDetachOn($),
       autoUnpin: await storeOn($, AUTO_UNPIN_KEY),
@@ -1786,7 +1768,6 @@ async function loadPanelView($: EngineInterface, pu: PanelUi, surface?: string):
     endedKids: endedKidsOf(tree, s.metas, ended, s.selfId),
     clean: cleanScan,
     ultraOn: await ultraOf($),
-    advisorLog: await advisorLogOf($),
     quickPreview: pu.view === 'settings' ? { q: { self: selfMeta }, acts: await quickActs($, selfMeta) } : null,
     firstSetup: await needsFirstSetup($),
   }
@@ -2395,9 +2376,9 @@ async function setSwitch($: EngineInterface, key: string, on: boolean): Promise<
   await update($, appTick, n => n + 1)
 }
 
-// 입력창 위 줄에 둘 것(0.1.4 — 사용자 11-03 확정): 모든 세션 값 하나(켠 것 목록), 저장값이 없으면 앞 넷만(/btw 도 끔). 노트 register.md#quickItems
+// 입력창 위 줄에 둘 것(0.1.4 — 사용자 11-03 확정): 모든 세션 값 하나(켠 것 목록), 저장값이 없으면 앞 셋만(/btw 도 끔 — 0.1.42 에 advisor 를 빼 넷 → 셋). 노트 register.md#quickItems
 const QUICK_KEY = 'quickRow'
-const QUICK_START: readonly QuickItem[] = ['pin', 'ultra', 'advisor', 'send']
+const QUICK_START: readonly QuickItem[] = ['pin', 'ultra', 'send']
 const QUICK_SEND_ADDED = 'quickSendAdded'
 const QUICK_DISPLAY_OFF = 'quickDisplayOff'
 
@@ -2483,299 +2464,10 @@ async function recapAct($: EngineInterface): Promise<void> {
   await $.command.run({ command: 'recap' }).catch((err: unknown) => toast($, L(`요약하지 못했습니다 — ${firstLine(String(err))}`, `Couldn't sum up — ${firstLine(String(err))}`)))
 }
 
-// 칸 값 = 엔진이 「이 세션만 바꿨다」고 답한 값(세션마다 · 그때 설정 값과 함께), 없거나 설정 값이 그 뒤 바뀌었으면 설정 값. fable 은 띠 안 확인 카드부터
-const ADV_KEY = 'adv:'
-
-async function advisorRaw($: EngineInterface): Promise<string> {
-  const v = await $.settings.read({ key: 'advisorModel' }).catch(() => undefined)
-  return typeof v === 'string' ? v.trim() : ''
-}
-
-async function advisorOf($: EngineInterface): Promise<string> {
-  const raw = await advisorRaw($)
-  const id = await selfKey($)
-  const kept = (id ? await $.store.get(ADV_KEY + id).catch(() => undefined) : undefined) as { value?: unknown; base?: unknown } | undefined
-  return kept && typeof kept.value === 'string' && kept.base === raw ? kept.value : advisorAlias(raw)
-}
-
-/** 엔진이 이 세션만 바꿨으면 그 값을 적고(value), 기본값에 썼으면(옛 엔진 — null) 지운다 */
-async function keepAdvisor($: EngineInterface, value: string | null): Promise<void> {
-  const id = await selfKey($)
-  if (!id) return
-  if (value === null) await $.store.delete(ADV_KEY + id).catch(() => {})
-  else await $.store.set(ADV_KEY + id, { value, base: await advisorRaw($) }).catch(() => {})
-}
-
-function advisorChoice(value: string): Choice {
-  const options = ADVISORS.map(a => ({ value: a, label: a }))
-  return { value, options: options.some(o => o.value === value) ? options : [...options, { value, label: value }] }
-}
-
-async function setAdvisor($: EngineInterface, value: string): Promise<void> {
-  const now = await advisorOf($)
-  if (value === 'fable' && now !== 'fable') {
-    await update($, fableAsk, () => true)
-    // 고르기는 앞 값으로 다시 그린다 — 카드의 [켜기] 로 바꾼다
-    await update($, appTick, n => n + 1)
-    return
-  }
-  await update($, fableAsk, () => false)
-  if (value !== now) await runAdvisor($, value, now)
-}
-
-//
-async function runAdvisor($: EngineInterface, value: string, prev: string): Promise<void> {
-  const run = (v: string) =>
-    $.command.run({ command: 'advisor', args: v }).then(
-      r => r.text ?? '',
-      (err: unknown) => L(`advisor 를 바꾸지 못했습니다 — ${String(err)}`, `Couldn't change the advisor — ${String(err)}`),
-    )
-  const text = await run(value)
-  const a = readAdvisorAnswer(text)
-  if (a.said && a.isLater && prev !== value) {
-    const back = readAdvisorAnswer(await run(prev))
-    await keepAdvisor($, back.said ? (back.isSession ? prev : null) : a.isSession ? value : null)
-    toast($, advisorKeptToast(text, back.said, value))
-  } else {
-    if (a.said) await keepAdvisor($, a.isSession ? value : null)
-    if (text) toast($, advisorToast(text), a.said)
-  }
-  await update($, appTick, n => n + 1)
-}
-
-/** 빠른 줄 고르기가 답하는 중에 오면 바꾸지 않는다 — 응답 중 고른 값이 첫 항목(off)으로 와 전역 advisor 가 꺼졌다(0.1.1 실측) */
+/** 빠른 줄 고르기(화면)가 답하는 중에 오면 바꾸지 않는다 — 응답 중 고른 값이 첫 항목으로 왔다(0.1.1 advisor 고르기 실측 — 같은 Select 라 같이 막음, 노트 panel.md#lockedPick) */
 function refusePick($: EngineInterface): void {
   toast($, L('답이 끝난 뒤 다시 고르세요', 'Pick again once the answer ends'))
   void update($, appTick, n => n + 1).catch(() => {})
-}
-
-const RANKS: readonly (readonly [RegExp, number])[] = [
-  [/haiku/i, 4],
-  [/sonnet/i, 6],
-  [/opus/i, 7],
-  [/fable/i, 9],
-]
-const rankOf = (model: string | null): number | null => (model ? (RANKS.find(([re]) => re.test(model))?.[1] ?? null) : null)
-
-/** 조언 받은 뒤 한 번 손짓하는 동안 — 이 안에 그릴 때만 움직이는 그림(다시 그릴 때 또 돌면 새로 불린 것처럼 보여서) */
-const ADV_MOTION_MS = 3000
-
-async function advisorFile($: EngineInterface): Promise<string | null> {
-  const id = await selfKey($)
-  return id ? `${await dataDir($)}/advisor/${id}.json` : null
-}
-
-async function savedUse($: EngineInterface): Promise<AdvisorUse> {
-  const path = await advisorFile($)
-  const text = path ? await $.fs.read(path).catch(() => null) : null
-  try {
-    const v = (text ? JSON.parse(text) : {}) as Partial<AdvisorUse>
-    return { n: typeof v.n === 'number' && Number.isFinite(v.n) ? v.n : 0, lastAt: typeof v.lastAt === 'number' ? v.lastAt : null }
-  } catch {
-    return { n: 0, lastAt: null }
-  }
-}
-
-/** 이 세션 횟수 — 상태가 비었으면(아직 안 읽음) 저장 값. 그리는 중에도 부르니 상태는 안 바꾼다 */
-async function useOf($: EngineInterface): Promise<AdvisorUse> {
-  return (await read($, advisorUse)) ?? (await savedUse($))
-}
-
-const advCheck = new Set<string>()
-let advLimitSaid = false
-async function advisorFailCheck($: EngineInterface, agentId: string | undefined): Promise<void> {
-  if (!advCheck.delete(agentId ?? '') || advLimitSaid) return
-  const got = await $.session.messages({ as: 'api', last: 2, ...(agentId ? { agentId } : {}) })
-  if ('deny' in got || !advisorErrorCodes(got).includes('too_many_requests')) return
-  advLimitSaid = true
-  toast($, ADVISOR_LIMIT_TOAST(await advisorOf($)))
-}
-
-// 메인 요청 모델도 여기서 적는다
-async function noteStep(
-  $: EngineInterface,
-  model: string,
-  agentId: string | undefined,
-  uses: readonly { name: string; endedAt?: number }[] | undefined,
-): Promise<void> {
-  if (agentId === undefined && (await read($, mainModel)) !== model) await update($, mainModel, () => model)
-  const n = (uses ?? []).filter(u => u.name === 'advisor' && typeof u.endedAt === 'number').length
-  if (n === 0) return
-  advCheck.add(agentId ?? '')
-  const base = await useOf($)
-  const now = await $.clock.now()
-  await update($, advisorUse, u => ({ n: (u ?? base).n + n, lastAt: now }))
-  await update($, advisorTurn, () => now)
-  markAdvisorDirty()
-  const path = await advisorFile($)
-  if (path) await $.fs.write(path, `${JSON.stringify({ v: 1, ...(await useOf($)) })}\n`).catch(() => {})
-  // 손짓이 끝나면 멈춘 그림으로 다시 그린다
-  $.clock.after(ADV_MOTION_MS + 100, () => {
-    void update($, appTick, x => x + 1).catch(() => {})
-  })
-}
-
-const ADVISOR_SHARE_DIR = 'plugins/data/advisor-use'
-
-async function advisorShareFile($: EngineInterface): Promise<string | null> {
-  const cli = await $.session.id().catch(() => null)
-  return cli ? `${await claudeHome($)}/${ADVISOR_SHARE_DIR}/${cli}.json` : null
-}
-
-async function advisorShare($: EngineInterface): Promise<AdvisorShare | null> {
-  const path = await advisorShareFile($)
-  return path ? $.fs.read(path).then(parseAdvisorShare, () => null) : null
-}
-
-async function advisorOnce($: EngineInterface): Promise<AdvisorOnce | null> {
-  const path = await advisorShareFile($)
-  return path ? $.fs.read(path.replace(/\.json$/, '.once.json')).then(parseAdvisorOnce, () => null) : null
-}
-
-/** 입력창 위 advisor 칸의 횟수 — 이지 컴팩트 공용 파일이 있으면 그 값(결과까지 온 것 · 하위 에이전트 포함), 없으면 이 세션이 센 값. 「이 세션」 칸 머리도 이 값 */
-const advisorCountOf = (use: AdvisorUse, share: AdvisorShare | null): number => share?.n ?? use.n
-
-// wants = 다음 3초 시계에 읽을 일 있음(처음 · 새 호출 뒤 · 차례 끝), retries = 줄이 늦게 써질 때 더 읽을 수, dirty = 이번 차례에 새 호출이 있었음
-const advLog: { calls: readonly AdvisorCall[] | null; error: string | null; running: boolean; again: boolean; wants: boolean; retries: number; dirty: boolean } = {
-  calls: null,
-  error: null,
-  running: false,
-  again: false,
-  wants: true,
-  retries: 0,
-  dirty: false,
-}
-const ADV_RETRIES = 2
-
-/** 새 호출을 센 뒤 — 다음 시계에 다시 읽고, 차례 끝에 한 번 더(그 뒤 글 · 도구가 늘어서) */
-function markAdvisorDirty(): void {
-  advLog.wants = true
-  advLog.dirty = true
-  advLog.retries = ADV_RETRIES
-}
-
-async function readAdvisorTimes($: EngineInterface): Promise<void> {
-  if (advLog.running) {
-    advLog.again = true
-    return
-  }
-  const cli = await $.session.id().catch(() => null)
-  if (!cli) return
-  advLog.running = true
-  advLog.wants = false
-  try {
-    const ran = await $.process.run(['node', `${$.plugin.root}/tools/advisor-times.mjs`, `${await claudeHome($)}/projects`, cli], { timeoutMs: 120_000 })
-    if (ran.exitCode !== 0) throw new Error(`exit ${ran.exitCode} ${firstLine(String(ran.stderr ?? ''))}`)
-    const calls = parseAdvisorCalls(String(ran.stdout ?? ''))
-    if (calls === null) throw new Error(L('도구 출력을 못 읽음', "Can't read the tool output"))
-    advLog.calls = calls
-    advLog.error = null
-    // 줄이 늦게 써지면 입력창 위 칸보다 적게 읽힌다 — 다음 시계에 다시(횟수만큼 — 이 값이 끝내 다른 세션도 있다, 그때는 칸에 적어 둔다)
-    if (advLog.retries > 0 && calls.length < advisorCountOf(await useOf($), await advisorShare($))) {
-      advLog.retries -= 1
-      advLog.wants = true
-    }
-  } catch (err) {
-    advLog.error = firstLine(String(err))
-    log($, `advisor 기록 읽기 실패 — ${advLog.error}`)
-  }
-  advLog.running = false
-  await update($, appTick, n => n + 1)
-  if (advLog.again) {
-    advLog.again = false
-    await readAdvisorTimes($)
-  }
-}
-
-async function kickAdvisorTimes($: EngineInterface): Promise<void> {
-  if (!advLog.wants || advLog.running || !(await read($, isOpen))) return
-  // 첫 탭이 아닌 쪽은 [설정]뿐(0.1.25 — 옛 값 'all' 은 첫 탭으로 그린다) · 칸은 「어드바이저」를 폈을 때만(0.1.26 — 다른 칸엔 호출 줄이 없다 · 0.1.27 처음 편 칸 없음)
-  const pu = await read($, panelUi)
-  if (pu.view === 'settings' || pu.tool !== 'adv') return
-  if (advisorCountOf(await useOf($), await advisorShare($)) <= 0) return
-  await readAdvisorTimes($)
-}
-
-/** 패널 칸 값 — 그리는 중에 부른다(읽기만) */
-async function advisorLogOf($: EngineInterface): Promise<AdvisorLog | null> {
-  const share = await advisorShare($)
-  const count = advisorCountOf(await useOf($), share)
-  if (count <= 0) return null
-  const usd = share ? ` · $${share.usd.toFixed(2)}${L('(이지 컴팩트 셈)', ' (easy-compact)')}` : ''
-  return { count, tip: L(`이 세션에서 ${count}번 불림(하위 에이전트 포함)${usd}`, `Called ${count === 1 ? 'once' : `${count} times`} in this session (subagents included)${usd}`), calls: advLog.calls, error: advLog.error, isFresh: !advLog.wants && !advLog.running }
-}
-
-// 이지 컴팩트 공용 파일이 있으면 횟수도 그 값 · 금액을 붙인다
-async function advisorMarkOf($: EngineInterface, value: string, self: SessionMeta | null): Promise<AdvisorMark | null> {
-  if (value === 'off') return null
-  const use = await useOf($)
-  const share = await advisorShare($)
-  const count = advisorCountOf(use, share)
-  const turnAt = await read($, advisorTurn)
-  const main = (await read($, mainModel)) ?? self?.model ?? null
-  const adv = rankOf(value)
-  const m = rankOf(main)
-  const applies = adv === null || m === null || m <= adv
-  const now = await $.clock.now()
-  const pose: AdvisorPose = !applies ? 'sleep' : turnAt !== null ? 'adv' : 'on'
-  const lastAt = use.lastAt ?? (share && share.at > 0 ? share.at : null)
-  const fails = advLog.calls?.filter(c => c.kind.includes('error')).length ?? 0
-  const usd = `${fails > 0 ? L(` · 실패 ${fails} 포함`, ` · ${fails} failed`) : ''}${share ? ` · $${share.usd.toFixed(2)}${L('(이지 컴팩트 셈)', ' (easy-compact)')}` : ''}`
-  const used =
-    count > 0
-      ? L(`이 세션에서 ${count}번 불림(하위 에이전트 포함)${usd} · ${agoText(lastAt, now)}`, `called ${count === 1 ? 'once' : `${count} times`} in this session (subagents included)${usd} · ${agoText(lastAt, now)}`)
-      : L('이 세션에서 아직 안 불림', 'not called in this session yet')
-  const onceInfo = applies ? await advisorOnce($) : null
-  const once = onceInfo?.usd[advisorAlias(value)] ?? null
-  const onceTip =
-    once !== null && onceInfo !== null
-      ? L(
-          ` · 한 번 부르면 약 $${once.toFixed(2)}(지금 컨텍스트 ${Math.round(onceInfo.ctx / 1000)}k 를 캐시 없이 읽고 답 약 1만 토큰 — 이지 컴팩트 셈)`,
-          ` · about $${once.toFixed(2)} per call (reads the ${Math.round(onceInfo.ctx / 1000)}k context without cache, plus about 10k tokens of reply — easy-compact)`,
-        )
-      : ''
-  const tip = applies
-    ? L(`advisor 켜짐 · ${used}${onceTip}`, `Advisor on · ${used}${onceTip}`)
-    : L(`이 세션 메인 모델이 더 세서 메인엔 안 걸림 · 하위 에이전트는 부를 수 있음${count > 0 ? ` · ${used}` : ''}`, `This session's main model is stronger, so it doesn't apply to the main · subagents can call it${count > 0 ? ` · ${used}` : ''}`)
-  return { pose, count, usd: share?.usd ?? null, once, tip, isMoving: pose === 'adv' && turnAt !== null && now - turnAt < ADV_MOTION_MS }
-}
-
-function fableActs($: EngineInterface): FableActs {
-  return {
-    confirm: async () => {
-      await update($, fableAsk, () => false)
-      await runAdvisor($, 'fable', await advisorOf($))
-    },
-    dismiss: async () => {
-      await update($, fableAsk, () => false)
-    },
-  }
-}
-
-const PLAN_KEY = 'plan'
-const SUB_WINDOWS: readonly string[] = ['five_hour', 'seven_day']
-
-const hasSubWindow = (limits: readonly { kind: string }[]): boolean => limits.some(r => SUB_WINDOWS.includes(r.kind))
-
-/** 측정에서 갈래를 적는다 — 구독 창을 한 번 보면 리셋돼 빠져도 구독으로 둔다 */
-async function notePlan($: EngineInterface, limits: readonly { kind: string }[], tokens: number | undefined): Promise<void> {
-  const seen = await read($, plan)
-  const kind: PlanKind | null = hasSubWindow(limits) ? 'sub' : (tokens ?? 0) > 0 && seen !== 'sub' ? 'rate' : null
-  if (kind === null || kind === seen) return
-  await update($, plan, () => kind)
-  const stored: StoredPlan = { kind, at: await $.clock.now() }
-  await $.store.set(PLAN_KEY, stored).catch(() => {})
-}
-
-/** 카드 글을 고를 갈래 — 그리는 중이라 읽기만 한다(적기는 session.measure) */
-async function planOf($: EngineInterface): Promise<PlanKind | null> {
-  const seen = await read($, plan)
-  if (seen) return seen
-  const u = await $.session.usage().catch(() => null)
-  if (u && hasSubWindow(u.rateLimits)) return 'sub'
-  if (u && (u.context.tokens ?? 0) > 0) return 'rate'
-  const v = (await $.store.get(PLAN_KEY).catch(() => undefined)) as Partial<StoredPlan> | undefined
-  return v?.kind === 'sub' || v?.kind === 'rate' ? v.kind : null
 }
 
 // isDone: 한 일이 됐나(한 줄 앞 ✓ — 0.1.28 사용자 답 「성공 줄에만 ✓」). 데스크톱 알림 글은 그대로
@@ -2875,19 +2567,14 @@ const redraw = ($: EngineInterface): Promise<void> => bumpTick($).catch(() => {}
 
 async function pinAct($: EngineInterface, id: string, on: boolean, said = ''): Promise<boolean> {
   const selfId = await selfAppId($)
-  const ok = await appAct(
-    $,
-    {
-      ask: on
-        ? askAbout(id, selfId, n => `${n.name}${n.eul} 사이드바에 고정해 주세요.`, n => `Pin ${n.name} in the sidebar.`)
-        : askAbout(id, selfId, n => `${n.name}의 사이드바 고정을 풀어 주세요.`, n => `Unpin ${n.name} in the sidebar.`),
-      server: 'ccd_sidebar',
-      tool: 'set_pinned',
-      args: { session_id: appSid(id, selfId), pinned: on },
-      done: on ? L('고정했습니다', 'Pinned') : L('고정을 풀었습니다', 'Unpinned'),
-    },
-    said,
-  )
+  const askText = on
+    ? askAbout(id, selfId, n => `${n.name}${n.eul} 사이드바에 고정해 주세요.`, n => `Pin ${n.name} in the sidebar.`)
+    : askAbout(id, selfId, n => `${n.name}의 사이드바 고정을 풀어 주세요.`, n => `Unpin ${n.name} in the sidebar.`)
+  const done = on ? L('고정했습니다', 'Pinned') : L('고정을 풀었습니다', 'Unpinned')
+  const ok =
+    id === selfId && !(await isBypass($))
+      ? await selfPin($, on, askText, done, said)
+      : await appAct($, { ask: askText, server: 'ccd_sidebar', tool: 'set_pinned', args: { session_id: appSid(id, selfId), pinned: on }, done }, said)
   if (ok) await setPinWhy($, id, on ? 'user' : null)
   if (ok) await unpinUnder($, id)
   await redraw($)
@@ -4020,7 +3707,6 @@ async function afterToolOpen($: EngineInterface, k: string): Promise<void> {
   // 데스크톱 앱 밖 세션(엔진 세션 번호)도 읽는다 — 「정리 · 끝내기」 칸 Remote Control 스위치(0.1.29 ② F1)
   const id = await selfKey($, drawnSurface ?? undefined)
   if (k === 'mgr' && id) await checkRemote($, id)
-  if (k === 'adv' && advisorCountOf(await useOf($), await advisorShare($)) > 0) await readAdvisorTimes($)
 }
 
 function toggleFold(folds: readonly string[], key: string): string[] {
@@ -4039,7 +3725,7 @@ function panelActs($: EngineInterface): PanelActs {
       const id = await selfKey($, drawnSurface ?? undefined)
       if (to === 'self' && id) await checkRemote($, id)
     },
-    // 펼 때만 「고정 · 보관」은 원격이 켜졌나 보고, 「어드바이저」는 기록을 바로 읽는다(설치판 어드바이저 칸을 펼 때와 같음). 역할 칩도 이 길(「역할 · 인계」 펴고 접기)
+    // 펼 때만 「고정 · 보관」은 원격이 켜졌나 본다(「어드바이저」 칸 기록 읽기는 0.1.42 에 뺌). 역할 칩도 이 길(「역할 · 인계」 펴고 접기)
     tool: k => {
       void (async () => {
         let isOpening = false
@@ -4114,7 +3800,6 @@ function panelActs($: EngineInterface): PanelActs {
       set(u => ({ ...u, ask: null }))
       await indepAct($, pin)
     },
-    pickAdvisor: value => (isWorking ? refusePick($) : void setAdvisor($, value)),
     pickAutoPin: on => void setAutoPin($, on),
     pickAutoDetach: on => void setAutoDetach($, on),
     pickPeerRel: on => void setSwitch($, PEER_REL_KEY, on),
@@ -4167,7 +3852,6 @@ function panelActs($: EngineInterface): PanelActs {
 }
 
 async function quickActs($: EngineInterface, self: SessionMeta): Promise<QuickActs> {
-  const advisor = await advisorOf($)
   // 그리는 중 앱을 오가는 입력창 읽기는 한 번만(노트 register.md#ultrathink 함정 후보)
   const box = await $.prompt.read().catch(() => null)
   const items = await quickItemsOf($)
@@ -4186,7 +3870,6 @@ async function quickActs($: EngineInterface, self: SessionMeta): Promise<QuickAc
     slash: cmd => slashAct($, cmd),
     recap: () => recapAct($),
     exportSession: () => exportAct($, self.id),
-    advisor: { ...advisorChoice(advisor), pick: value => (isWorking ? refusePick($) : void setAdvisor($, value)), mark: await advisorMarkOf($, advisor, self) },
     isWorking,
     indep: async () => setIndepAsk($, !(await indepAskOn($))),
     names: await namesOn($),
@@ -4208,7 +3891,7 @@ let lastSig = ''
 let clearedFrom: string | null = null
 
 /** 옮기는 자료 — 파일(자료 폴더 아래 · 열쇠 = 세션 번호)과 $.store 열쇠 앞머리. context/ · outbox/ · relay: 는 안 옮긴다(노트 register.md#clearMove) */
-const MOVE_DIRS = ['sessions', 'reports', 'boards', 'advisor', 'sent', 'recv'] as const
+const MOVE_DIRS = ['sessions', 'reports', 'boards', 'sent', 'recv'] as const
 const MOVE_KEYS = [OWNER_PREFIX, SUCC_PREFIX, ORCHE_PREFIX, REPORT_PREFIX, PIN_WHY_PREFIX, OWN_PANE_PREFIX] as const
 
 async function moveCleared($: EngineInterface): Promise<void> {
@@ -4245,7 +3928,6 @@ async function bumpTick($: EngineInterface): Promise<void> {
   // 창에 안 띄운 세션은 그릴 것이 없어 건너뛴다 — 창에 붙으면 그리면서 새로 읽는다(0.1.3 물음 ⑥). 못 물으면 그대로 돈다
   const surfaces = await $.session.surfaces().catch(() => null)
   if (surfaces !== null && surfaces.length === 0) return
-  void kickAdvisorTimes($).catch(err => log($, `advisor 기록 읽기 실패 — ${String(err)}`))
   if (appId) await takeFromQueue($, appId, await refreshApp($)).catch(err => log($, `앱 대기 칸 받기 실패 — ${String(err)}`))
   await takeOutboxCards($, selfId).catch(err => log($, `내보낸 칸 받기 실패 — ${String(err)}`))
   if (appId) void takePinAsks($, false).catch(err => log($, `고정 부탁 받기 실패 — ${String(err)}`))
@@ -4258,21 +3940,18 @@ async function bumpTick($: EngineInterface): Promise<void> {
   for (const [id, f] of app.files) sig += `|${id}:${f.mtimeMs}`
   for (const [id, f] of app.ended) sig += `|e${id}:${f.mtimeMs}`
   for (const [id, f] of heldCache) sig += `|h${id}:${f.mtimeMs}`
-  // advisor 는 다른 세션이 바꿔도 이 세션 드롭다운이 따라오게(0.1.1 실측 — 비교 값에 없어 분이 바뀔 때만 따라왔다)
-  sig += `|r${String(await reportDefault($))}|d${(await displayOf($)).value}|p${String(await autoPinOn($))}|t${String(await pinTopOn($))}|x${String(await autoDetachOn($))}|a${await advisorOf($)}`
+  sig += `|r${String(await reportDefault($))}|d${(await displayOf($)).value}|p${String(await autoPinOn($))}|t${String(await pinTopOn($))}|x${String(await autoDetachOn($))}`
   sig += `|f${String(await needsFirstSetup($))}`
   sig += `|l${lang()}:${await langPick($)}`
-  // 입력창 위 줄에 둘 것(다른 세션이 바꿔도 따라오게) · 답하는 중(패널 [설정] advisor 를 막고 풀게) — 0.1.4
+  // 입력창 위 줄에 둘 것(다른 세션이 바꿔도 따라오게) — 0.1.4
   const quick = await quickItemsOf($)
-  sig += `|q${[...quick].join(',')}|w${String(isWorking)}`
+  sig += `|q${[...quick].join(',')}`
   if (quick.has('send')) sig += `|z${signalOf((await $.prompt.read().catch(() => null))?.text ?? '')?.word ?? ''}`
   for (const [id, on] of await reportSwitches($)) sig += `|r${id}:${String(on)}`
-  // 오케 세션 트리 기록 · 진행판 · advisor 공용 파일 — 바뀌면 세션 트리 · 새 줄 수 · 금액을 다시 그린다(0.1.3)
+  // 오케 세션 트리 기록 · 진행판 — 바뀌면 세션 트리 · 새 줄 수를 다시 그린다(0.1.3)
   sig += linksSig(await storeLinks($))
   const b = await readBoard($, selfId)
   if (b) sig += `|b${(await $.fs.stat(b.path).catch(() => null))?.mtimeMs ?? 0}:${b.seen.length}`
-  const share = await advisorShareFile($)
-  if (share) sig += `|v${(await $.fs.stat(share).catch(() => null))?.mtimeMs ?? 0}`
   if (sig === lastSig) return
   lastSig = sig
   await update($, appTick, n => n + 1)
@@ -4372,10 +4051,6 @@ export const register: Register = on => {
       void takeOverAsKid($).catch(err => log($, `새 세션 쪽 인계 실패 — ${String(err)}`))
     })
     void addSendOnce($).catch(() => {})
-    // advisor 횟수는 판을 다시 불러와도 잇는다(노트 register.md#advisorUse)
-    void savedUse($)
-      .then(saved => update($, advisorUse, u => u ?? saved))
-      .catch(() => {})
     return next(e)
   })
 
@@ -4404,29 +4079,13 @@ export const register: Register = on => {
       await update($, rulesTurn, t => ({ ...t, places: [], ok: [], allow: [], cold: [] })).catch(() => {})
       if (await read($, ultraTurn)) await update($, ultraTurn, () => false)
       await openTurnEnd($).catch(() => {})
-      await advisorFailCheck($, undefined).catch(err => log($, `advisor 한도 보기 실패 — ${String(err)}`))
       void finishRelay($, e).catch(err => log($, `끝 답 보내기 실패 — ${String(err)}`))
       await writeContextReport($, e.usage?.model ?? null).catch(err => log($, `컨텍스트 적기 실패 — ${String(err)}`))
       if (e.reason === 'answer' && !e.isAborted) await noteEnding($, e.answer ?? '').catch(err => log($, `끝난 듯 기록 실패 — ${String(err)}`))
       void autoReleaseLocks($).catch(err => log($, `md 잠금 저절로 풀기 실패 — ${String(err)}`))
       void takePinAsks($).catch(err => log($, `고정 부탁 받기 실패 — ${String(err)}`))
-      // 메인 차례가 끝나면 advisor 그림은 손짓에서 쉬는 그림으로(횟수는 남는다)
-      if ((await read($, advisorTurn)) !== null) await update($, advisorTurn, () => null)
-      if (advLog.dirty) {
-        advLog.dirty = false
-        advLog.wants = true
-        advLog.retries = ADV_RETRIES
-      }
     }
     return next(e)
-  })
-
-  // advisor 쓰임 · 메인 요청 모델: 응답 한 덩이가 끝난 결과에서 읽는다. 흐르는 조각은 손대지 않고 그대로 넘긴다(노트 register.md#advisorUse)
-  on('turn.step', async function* ($, e, next) {
-    await advisorFailCheck($, e.agentId).catch(err => log($, `advisor 한도 보기 실패 — ${String(err)}`))
-    const r = yield* next(e)
-    await noteStep($, e.model, e.agentId, r.serverToolUses).catch(err => log($, `advisor 세기 실패 — ${String(err)}`))
-    return r
   })
 
   on('session.send', async ($, e, next) => {
@@ -4671,7 +4330,7 @@ export const register: Register = on => {
     return { props: { on: isOn, disabled: false } }
   })
 
-  // 입력창 위 띠: 한 줄(세션 패널 · 이 세션 고정 · 화면) — 데스크톱 앱 세션은 늘 보인다. advisor 를 fable 로 고르면 그 아래 확인 카드.
+  // 입력창 위 띠: 한 줄(세션 패널 · 이 세션 고정 · 화면) — 데스크톱 앱 세션은 늘 보인다.
   // 안쪽(next — easy-compact 바)은 가는 선 아래 그대로 둔다. 질문 카드가 띠를 쥐면 비킨다. 노트: register.md#quickForm
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     await ensureLang($).catch(() => {})
@@ -4682,7 +4341,6 @@ export const register: Register = on => {
     drawnSurface = e.surface
     await read($, appTick)
     const isPaneOpen = await read($, isOpen)
-    const isAsking = await read($, fableAsk)
     const openCard = await openCardOf($)
     const indepOn = await indepAskOn($)
     const got = await loadQuickView($, e.surface).catch(() => null)
@@ -4694,8 +4352,7 @@ export const register: Register = on => {
     return (
       <Box key="es-above" flexDirection="column" rowGap={0.5}>
         {drawQuickRow(ui, got.q, { ...acts, note }, { ...DESKTOP_LOOK, isApp: got.isApp, rainbowHex: rainbowAsHex(e.surface), textPress: pressesText(e.surface), isText: e.surface === TERMINAL_SURFACE })}
-        {isAsking ? drawFableAsk(ui, await planOf($), fableActs($)) : null}
-        {openCard ? drawOpenAsk(ui, openCard, v => void openPick($, v), onOff(ui, OPEN_PIN_SWITCH, pinOf(openCard), isPin => void openPick($, isPin ? 'pin' : 'nopin'), panelLook(e.surface, undefined, true).hasSwitch)) : null}
+        {openCard ? drawOpenAsk(ui, openCard, v => void openPick($, v), onOff(ui, OPEN_PIN_SWITCH, openCard.pin, isPin => void openPick($, isPin ? 'pin' : 'nopin'), panelLook(e.surface, undefined, true).hasSwitch)) : null}
         {indepOn && got.q.self.parent !== null ? drawIndepAsk(ui, got.q.self.isStarred, { pick: pin => indepAct($, pin), close: () => setIndepAsk($, false) }, 'band') : null}
         <Box key="es-above-line" height={0.06} backgroundColor="promptBorder" />
         {inner}
@@ -4717,12 +4374,6 @@ export const register: Register = on => {
     const mine = rows[at]
     if (at <= 0 || mine === undefined) return next(e)
     return next({ ...e, props: { ...e.props, rows: [mine, ...rows.filter((_, i) => i !== at)] } })
-  })
-
-  // 요금 갈래: 응답마다 엔진이 알리는 측정(5시간 · 7일 창 · 컨텍스트)으로 적는다. 노트: register.md#plan
-  on('session.measure', async ($, e, next) => {
-    await notePlan($, e.rateLimits, e.context.tokens).catch(() => {})
-    return next(e)
   })
 
   // 자식 보고: 끈 세션은 보고 덩이를 떼어 모으고 보고만 든 앱 턴은 막는다 — 노트 register.md#reports.

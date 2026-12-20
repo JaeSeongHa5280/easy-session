@@ -4,11 +4,8 @@
  */
 import type { EngineInterface } from 'claude-code'
 
-import type { AdvisorCall, ChangeGroup, CleanScan, EndedKid, Family, FamilyRow, HeldReport, MatchAsk, OpenRow, PanelUi, PlanKind, PreAsk, SentRow, SentState, SessionMeta, UpdateState } from '../types'
-import { advisorCharSvg, advisorCharWidth } from './advisor-char'
-import type { AdvisorPose } from './advisor-char'
-import { advisorWhy } from './advisor-say'
-import { SEND_KINDS, TALK_MAX, agoText, heldKey, kindName, modeName, stampText, statusText, topicMark, whenText, withIra } from './meta'
+import type { ChangeGroup, CleanScan, EndedKid, Family, FamilyRow, HeldReport, MatchAsk, OpenRow, PanelUi, PreAsk, SentRow, SentState, SessionMeta, UpdateState } from '../types'
+import { SEND_KINDS, TALK_MAX, agoText, heldKey, kindName, modeName, statusText, topicMark, whenText, withIra } from './meta'
 import type { SessionRole } from './meta'
 import { L, lang, plural } from './i18n'
 import { fitCells, textCh } from './tree'
@@ -17,15 +14,6 @@ import { drawIndepAsk } from './open-card'
 const INDEP_TIP = () => L('맨 위로 떼고 고정할지 묻습니다 · 되돌릴 수 없습니다', 'Detaches to the top and asks whether to pin · can’t be undone')
 
 type Ui = ReturnType<EngineInterface['ui']['resolve']>
-
-/** advisor 그림 — advisor 가 켜졌을 때만(꺼짐이면 null). usd = 이지 컴팩트 공용 파일의 금액(없으면 null — 횟수만). 노트 panel.md#advisorChar */
-export type AdvisorMark = { pose: AdvisorPose; count: number; usd: number | null; once: number | null; tip: string; isMoving: boolean }
-
-/**
- * 「이 세션」 advisor 칸(0.1.13) — count 는 입력창 위 advisor 칸과 같은 값, tip 은 머리 마우스 올림 글(금액은 이지 컴팩트 값이 있을 때만),
- * calls = 기록에서 읽은 호출(아직 못 읽었으면 null), error = 못 읽은 까닭, isFresh = 다시 읽을 일이 안 남음. 노트 panel.md#advisorFold
- */
-export type AdvisorLog = { count: number; tip: string; calls: readonly AdvisorCall[] | null; error: string | null; isFresh: boolean }
 
 const wakeUsd = (k: number): number => ((k - 45) * 8 + 45 * 0.2) / 1000
 const compactUsd = (k: number): number => ((k - 45) * 4 + 45 * 0.2 + 12 * 20 + 15 * 0.2) / 1000
@@ -50,8 +38,8 @@ export const COMPOSE_AT = 'to:'
 /** 보낼 곳 줄 하나 — tag = 이 세션과의 관계(메인 · 연 세션 · 주인) */
 export type SendRow = { id: string; tag: string; title: string }
 
-/** 도구판 칸 열쇠(0.1.26 — 시안 5.1 · 0.1.27 시안 6판 차례): 이 세션(명령 · 어드바이저 · 고정 · 보관) · 세션 메시지(위 세션 · 형제 세션 · 다른 세션) · 관리(하위 세션 · 진행판 · 역할 · 인계) */
-export type ToolKey = 'msg' | 'col' | 'inq' | 'rep' | 'brd' | 'role' | 'cmd' | 'adv' | 'mgr'
+/** 도구판 칸 열쇠(0.1.26 — 시안 5.1 · 0.1.27 시안 6판 차례): 이 세션(명령 · 고정 · 보관) · 세션 메시지(위 세션 · 형제 세션 · 다른 세션) · 관리(하위 세션 · 진행판 · 역할 · 인계). 어드바이저 칸 'adv' 는 0.1.42 에 뺐다 */
+export type ToolKey = 'msg' | 'col' | 'inq' | 'rep' | 'brd' | 'role' | 'cmd' | 'mgr'
 /** 처음 편 칸 — 없음(0.1.27 시안 6판 ★ 「처음 펴 둘 칸 없음」: 아홉 칸만 보이고 칸 · 역할 칩을 누르면 그 줄 아래 카드로 편다). 노트 panel.md#toolBoard */
 export const TOOL_START: ToolKey | null = null
 /**
@@ -180,8 +168,8 @@ export type PanelView = {
   boardHint: { name: string; owner: string } | null
   /** 들이기 후보(오케만) — 이 묶음 밖의 살아 있는 세션 */
   adopt: readonly FamilyRow[]
-  /** [설정] 쪽 — 입력창 위 줄에 둘 것 · 화면 · advisor · 새 자식 세션 저절로 고정 · 저절로 떼어 내기 · 자식 보고. isWorking 이면 advisor 고르기를 막는다 */
-  settings: { quick: ReadonlySet<QuickItem>; names?: boolean; display: Choice; advisor: Choice; isWorking: boolean; autoPin: boolean; autoDetach: boolean; autoUnpin: boolean; autoGroup: boolean; pinTop?: boolean; firstUltra: boolean; reports: Choice; peerRel: boolean; sessionRules: boolean; mentionInfo?: boolean; mdLock?: MdLockView; lang?: LangView }
+  /** [설정] 쪽 — 입력창 위 줄에 둘 것 · 화면 · 새 자식 세션 저절로 고정 · 저절로 떼어 내기 · 자식 보고 */
+  settings: { quick: ReadonlySet<QuickItem>; names?: boolean; display: Choice; autoPin: boolean; autoDetach: boolean; autoUnpin: boolean; autoGroup: boolean; pinTop?: boolean; firstUltra: boolean; reports: Choice; peerRel: boolean; sessionRules: boolean; mentionInfo?: boolean; mdLock?: MdLockView; lang?: LangView }
   /** 「이 세션」 쪽 — 이 세션 줄(상태 · 끝남), 형제 세션, 자식 */
   selfRow: FamilyRow | null
   siblings: readonly FamilyRow[]
@@ -197,8 +185,6 @@ export type PanelView = {
   clean: CleanScan | null
   /** 입력창에 ultrathink 낱말이 있는가(0.1.7) — 명령 칩 ultrathink 의 넣음 꼴(입력창 위 줄과 같음 — 노트 panel.md#ultraChip) */
   ultraOn: boolean
-  /** 「이 세션」 advisor 칸(0.1.13) — 안 불렸으면 null(칸이 없다) */
-  advisorLog: AdvisorLog | null
   /** [설정] 입력창 위 줄 미리보기 재료(0.1.25) — 입력창 위 줄과 같은 값 · [설정]을 볼 때만(아니면 null). 누름은 panel 이 빈 동작으로 바꾼다(previewOf) */
   quickPreview?: { q: QuickView; acts: QuickActs } | null
   /** 판 단추 · 서랍(0.1.29 — register 가 그릴 때 얹음, 없으면 판 단추 없음). 노트 panel.md#updateButton */
@@ -218,7 +204,7 @@ export type PanelActs = {
   firstSetup?: (pick: 'rec' | 'app') => void
   /** 보는 쪽 고르기 — 「이 세션」을 고르면 이 세션 원격이 켜졌나 본다 */
   view: (to: PanelUi['view']) => void
-  /** 도구판 칸 펴고 접기(0.1.27 — 펼친 칸을 다시 누르면 접힘) — 편 칸 하나만, 바꾸거나 접으면 줄 손질 · 보낼 칸 · 묻는 글을 닫는다. 펼 때 어드바이저 칸이면 기록을 바로 읽는다 */
+  /** 도구판 칸 펴고 접기(0.1.27 — 펼친 칸을 다시 누르면 접힘) — 편 칸 하나만, 바꾸거나 접으면 줄 손질 · 보낼 칸 · 묻는 글을 닫는다 */
   tool: (k: ToolKey) => void
   /** 칸 펴기만(0.1.27 — 「지금」 줄 [보기]): 이미 펴져 있으면 그대로 */
   openTool: (k: ToolKey) => void
@@ -269,8 +255,6 @@ export type PanelActs = {
   pickNames?: (on: boolean) => void
   /** 이 세션을 독립으로(0.1.38 M7) — 확인 카드 [예] · [아니오](고정할까). 노트 register.md#indep */
   indepGo?: (pin: boolean) => Promise<void>
-  /** advisor(모든 세션) — 입력창 위 줄과 같은 고르기, 답하는 중이면 안 바꾼다 */
-  pickAdvisor: (value: string) => void
   pickAutoPin: (on: boolean) => void
   pickAutoDetach: (on: boolean) => void
   /** 끝나면 고정 풀기 · 사이드바 그룹으로(0.1.6) */
@@ -381,8 +365,9 @@ const FORK_DESK = () => L('이 대화를 새 세션으로 갈라 이어 감', 'F
 const cmdWhat = (c: (typeof SELF_CMDS)[number], look: PanelLook): string => (c.key === 'fork' && !look.isText && !look.textPress ? FORK_DESK() : c.what)
 
 /** 입력창 위 줄에 둘 것(0.1.4) — 세션 패널 단추는 늘 맨 앞이라 없다 */
-export type QuickItem = 'pin' | 'indep' | 'ultra' | 'advisor' | 'send' | 'display' | (typeof SELF_CMDS)[number]['key']
+export type QuickItem = 'pin' | 'indep' | 'ultra' | 'send' | 'display' | (typeof SELF_CMDS)[number]['key']
 
+// 옛 저장 값에 남은 'advisor' 는 읽을 때 이 목록으로 걸러져 조용히 빠진다(register.tsx quickItemsOf · addSendOnce)
 export const QUICK_ITEMS: readonly { key: QuickItem; label: string }[] = [
   {
     key: 'pin',
@@ -397,7 +382,6 @@ export const QUICK_ITEMS: readonly { key: QuickItem; label: string }[] = [
     },
   },
   { key: 'ultra', label: 'ultrathink' },
-  { key: 'advisor', label: 'advisor' },
   {
     key: 'send',
     get label() {
@@ -417,6 +401,8 @@ export const QUICK_ITEMS: readonly { key: QuickItem; label: string }[] = [
     },
   })),
 ]
+/** [설정] 「칸」 덩이 수 — QUICK_ITEMS 에서 명령 앞까지(0.1.42 advisor 를 빼며 숫자 대신 셈으로) */
+const QUICK_CELLS = QUICK_ITEMS.length - SELF_CMDS.length
 
 /** [설정] 스위치의 key 앞머리 — 누름은 register.tsx ui.message 로 온다(이지 컴팩트 스위치 key `sw-` 와 안 겹치게) */
 export const QUICK_SWITCH = 'es-sw-'
@@ -593,7 +579,6 @@ export const IDLE_DAYS = 7
 const DAY_MS = 24 * 3_600_000
 /** 「지금」 줄 「오케로 바꿀까요?」를 [그대로]로 거둔 접힘 열쇠 */
 const NOW_ORCHE_NO = 'now-orche-no'
-const ADV_LABEL_W = () => Math.ceil(textCh(L('하던 일', 'Before')))
 /** 도구판 칸 하나 — g = 묶음, sub = 흐린 한 줄, use = 이 역할 · 관계에서 쓰는가(아니면 흐림), cnt = 사람이 할 것 수(수 표), body = 펼친 카드 안(덩이마다 — 덩이 사이 가는 선),
  * appOnly = 데스크톱 앱에서만 되는 칸인데 이 세션은 앱 도구를 못 부름(0.1.28 — 넓은 자리는 흐리고 안 눌림, 좁은 칸은 뺌) */
 type Tool = { k: ToolKey; g: 'msg' | 'mgmt' | 'tool'; name: string; icon: (dim: boolean) => unknown; sub: string; use: boolean; cnt: number; body: () => unknown[][]; appOnly?: boolean }
@@ -684,7 +669,7 @@ const MD_LOCK_HELP: Help = {
   },
 }
 
-const SET_HELP: Record<'display' | 'advisor' | 'autoPin' | 'autoUnpin' | 'pinTop' | 'autoGroup' | 'autoDetach' | 'firstUltra' | 'reports' | 'peerRel' | 'sessionRules' | 'mentionInfo', Help> = {
+const SET_HELP: Record<'display' | 'autoPin' | 'autoUnpin' | 'pinTop' | 'autoGroup' | 'autoDetach' | 'firstUltra' | 'reports' | 'peerRel' | 'sessionRules' | 'mentionInfo', Help> = {
   get mentionInfo() {
     return {
       tip: L('내 글에 다른 세션 제목이 나오면 그 세션 정보를 Claude 에게만 한 줄 붙입니다', 'When your message names another session, gives Claude alone one line about that session'),
@@ -700,17 +685,6 @@ const SET_HELP: Record<'display' | 'advisor' | 'autoPin' | 'autoUnpin' | 'pinTop
     return {
       tip: L('모든 세션의 Claude 답을 고른 기기에 맞춥니다', "Fits Claude's answers in every session to the device you pick"),
       lines: [L('모든 세션의 Claude 답을 고른 기기에 맞춥니다. 입력창 위 줄 「화면」과 같은 값입니다.', "Fits Claude's answers in every session to the device you pick. The same value as Screen on the line above the input.")],
-    }
-  },
-  get advisor() {
-    return {
-      tip: L('이 세션에 걸립니다 · 입력창 위 줄과 같은 값', 'Applies to this session · same value as on the line above the input'),
-      lines: [
-        L(
-          '이 세션에 걸리는 설정입니다. 입력창 위 줄과 같은 값입니다. 모든 세션의 기본값은 입력칸에 /advisor <모델> 을 직접 쳐야 바뀝니다.',
-          "A setting for this session. The same value as on the line above the input. To change every session's default, type /advisor <model> in the input yourself.",
-        ),
-      ],
     }
   },
   get autoPin() {
@@ -839,28 +813,11 @@ const LANG_HELP = (): Help => ({
 /** 「20:08」 — 하루가 넘으면 앞에 달 · 날(whenText 의 앞쪽) */
 const clockText = (at: number, now: number) => whenText(at, now).split(' · ')[0]!
 
-/** advisor 칸 접힘 열쇠 · 「이전 N건」 접힘 열쇠 — 펼칠 때 register.tsx 가 기록을 다시 읽는다 */
-export const ADV_FOLD = 'advisor'
-const ADV_MORE = 'adv-more'
-const ADV_SHOW = 4
-const ADV_MAX = 24
-
 /** 토큰 글 — 천 아래는 그대로, 10만 아래는 소수 한 자리 「만」, 그 위는 정수 「만」(317만 · 9.4만 · 35만 · 1.8만) */
 export function tokenText(n: number): string {
   if (n < 1000) return String(n)
   if (lang() === 'en') return n < 1_000_000 ? `${(n / 1000).toFixed(n < 10_000 ? 1 : 0).replace(/\.0$/, '')}k` : `${(n / 1_000_000).toFixed(n < 10_000_000 ? 2 : 1).replace(/\.?0+$/, '')}M`
   return n < 100_000 ? `${(n / 10_000).toFixed(1).replace(/\.0$/, '')}만` : `${Math.round(n / 10_000).toLocaleString('en-US')}만`
-}
-
-/** 「입력 35만 · 출력 1.8만」 */
-export const tokenPair = (input: number, output: number) => L(`입력 ${tokenText(input)} · 출력 ${tokenText(output)}`, `in ${tokenText(input)} · out ${tokenText(output)}`)
-
-/** 「그 뒤」 글 — 도구는 이름마다 모아 「Bash ×3, get_session」 + 직후 첫 글 앞부분 */
-export function afterLine(c: Pick<AdvisorCall, 'tools' | 'after'>): string {
-  const by = new Map<string, number>()
-  for (const t of c.tools) by.set(t, (by.get(t) ?? 0) + 1)
-  const tools = [...by].map(([name, n]) => (n > 1 ? `${name} ×${n}` : name)).join(', ')
-  return [tools, c.after ?? ''].filter(x => x !== '').join(' · ')
 }
 
 export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts: PanelActs, look: PanelLook = DESKTOP_LOOK) {
@@ -1799,110 +1756,6 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
     )
   }
 
-  const advisorRow = (c: AdvisorCall, i: number) => {
-    const after = afterLine(c)
-    // 「하던 / 일」 · 「그 / 뒤」로 꺾였다. 글자가 커지면 칸이 따라 넓어진다(최소 폭은 두 이름표의 글 열을 맞추는 값)
-    const line = (name: string, label: string, text: string) => (
-      <Box key={`es-adv-${name}${i}`} columnGap={0.5} alignItems="flex-start" marginTop={0.1} minWidth={0}>
-        <Box minWidth={ADV_LABEL_W()} flexShrink={0}>
-          <Text color="subtle" size="footnote" wrap="truncate-end">
-            {label}
-          </Text>
-        </Box>
-        <Box flexShrink={1} minWidth={0}>
-          <Text size="footnote">{text}</Text>
-        </Box>
-      </Box>
-    )
-    return (
-      <Box key={`es-adv-r${i}`} flexDirection="column" paddingY={0.3} minWidth={0}>
-        <Box columnGap={0.5} alignItems="center" minWidth={0}>
-          <Text>{stampText(c.at)}</Text>
-          {c.isAgent ? (
-            <Text color="subtle" size="footnote">
-              {L('하위 에이전트', 'Subagent')}
-            </Text>
-          ) : null}
-          {c.kind.includes('error') ? (
-            <Text color="warning" size="footnote">
-              {[L('실패', 'Failed'), advisorWhy(c.code)].filter(Boolean).join(' · ')}
-            </Text>
-          ) : null}
-          <Box flexGrow={1} />
-          {c.input !== null && c.output !== null ? (
-            <Text color="subtle" size="footnote">
-              {tokenPair(c.input, c.output)}
-            </Text>
-          ) : null}
-        </Box>
-        {c.doing ? line('d', L('하던 일', 'Before'), c.doing) : null}
-        {after ? line('a', L('그 뒤', 'After'), after) : null}
-      </Box>
-    )
-  }
-
-  // 0.1.27: 머리 줄(요약 · ?) 아래 호출 줄을 덩이로(안쪽 카드를 뺌 — 덩이 사이 가는 선)
-  const ADV_HELP: Help = {
-    tip: L('부른 때 · 하던 일 · 그 뒤만 보입니다', 'Shows only when it was called, what came before and what came after'),
-    lines: [
-      L('advisor 를 부른 때 · 하던 일 · 그 뒤만 보입니다(조언 내용은 안 보임).', "Shows only when the advisor was called, what Claude was doing before and what it did after (the advice itself isn't shown)."),
-      L('수는 입력창 위 advisor 칸과 같은 값입니다(하위 에이전트 포함).', 'The count is the same as on the advisor cell above the input (subagents included).'),
-    ],
-  }
-  const advBody = (): unknown[][] => {
-    const a = v.advisorLog
-    const help = { id: 'adv:sum', help: ADV_HELP }
-    if (!a) return [cardRow('es-adv-none', null, subText(L('아직 안 불렸습니다 — 불리면 호출 시점이 여기 남습니다.', 'Not called yet — each call will be listed here.')), help)]
-    const calls = a.calls ?? []
-    const inputs = calls.reduce((n, c) => n + (c.input ?? 0), 0)
-    const outputs = calls.reduce((n, c) => n + (c.output ?? 0), 0)
-    // 최근 것이 위. 「이전」을 펴도 ADV_MAX 줄까지 — 그 앞은 수만 말한다
-    const recent = [...calls].reverse()
-    const isMore = folds.has(ADV_MORE)
-    const shown = recent.slice(0, isMore ? ADV_MAX : ADV_SHOW)
-    const hidden = recent.length - shown.length
-    const notes: string[] = []
-    if (a.calls === null) notes.push(a.error ? L(`기록을 못 읽었습니다 — ${a.error}`, `Couldn't read the transcript — ${a.error}`) : L('기록을 읽는 중…', 'Reading the transcript…'))
-    if (isMore && hidden > 0) notes.push(L(`그 앞 ${hidden}건은 여기 안 그립니다`, `${plural(hidden, 'earlier call')} not drawn here`))
-    if (a.calls !== null && a.isFresh && a.calls.length !== a.count) notes.push(L(`기록에서 찾은 호출은 ${a.calls.length}건입니다`, `${plural(a.calls.length, 'call')} found in the transcript`))
-    const tail = [
-      !isMore && hidden > 0 ? (
-        <Box key="es-adv-more" paddingY={0.2}>
-          <Button key="es-adv-moreb" plain dimColor label={L(`▸ 이전 ${hidden}건 더 보기`, `▸ Show ${hidden} earlier`)} onPress={() => acts.fold(ADV_MORE)} />
-        </Box>
-      ) : null,
-      isMore && recent.length > ADV_SHOW ? (
-        <Box key="es-adv-more" paddingY={0.2}>
-          <Button key="es-adv-moreb" plain dimColor label={L('▾ 이전 것 접기', '▾ Fold earlier')} onPress={() => acts.fold(ADV_MORE)} />
-        </Box>
-      ) : null,
-      ...notes.map((text, i) => (
-        <Box key={`es-adv-n${i}`} paddingY={0.2}>
-          <Text color="subtle" size="footnote">
-            {text}
-          </Text>
-        </Box>
-      )),
-    ].filter(Boolean)
-    return [
-      cardRow(
-        'es-adv-head',
-        null,
-        withTip(
-          ui,
-          'es-adv-sum',
-          <Text color="subtle" size="footnote">
-            {[L(`모두 ${a.count}번`, `${plural(a.count, 'call')} in all`), calls.length > 0 ? tokenPair(inputs, outputs) : null].filter(Boolean).join(' · ')}
-          </Text>,
-          a.tip,
-        ),
-        help,
-      ),
-      ...shown.map((c, i) => [advisorRow(c, i)]),
-      ...(tail.length > 0 ? [tail] : []),
-    ]
-  }
-
   // 고정된 세션은 고정을 먼저 푼다(앱이 막음)
   const indepCard = (el: string) => drawIndepAsk(ui, self?.isStarred === true, { pick: pin => acts.indepGo?.(pin), close: () => acts.ask(null) }, el)
   const askCard = (what: 'end' | 'archive') => {
@@ -2242,7 +2095,7 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
     const no = (key: string, label: string, why: string) => (
       <Box key={key} columnGap={1} alignItems="center" minWidth={0}>
         {mark(ui, 'circleX', label, SUB_LOOK)}
-        {/* 이름표는 한 줄 — 줄면 380 · 480 폭에서 「오케 풀 / 기」처럼 낱말 중간에서 꺾였다(어드바이저 줄 이름표와 같은 길, 까닭 글만 꺾임) */}
+        {/* 이름표는 한 줄 — 줄면 380 · 480 폭에서 「오케 풀 / 기」처럼 낱말 중간에서 꺾였다(0.1.26 어드바이저 줄 이름표와 같은 길 — 그 줄은 0.1.42 에 뺌, 까닭 글만 꺾임) */}
         <Box flexShrink={0}>
           <Text color="subtle">{label}</Text>
         </Box>
@@ -2741,8 +2594,6 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
       (name: QuickIcon, look: IconLook = TEXT_LOOK) =>
       (dim: boolean) =>
         mark(ui, name, '', dim ? { ...look, alpha: 0.45 } : look)
-    const Svg = (ui as unknown as { Svg?: CharSvgEl }).Svg
-    const advIcon = () => (Svg ? <Svg source={advisorCharSvg(QUICK_ROW_PX, 'on', false)} alt={L('어드바이저', 'Advisor')} width={advisorCharWidth(QUICK_ROW_PX, 'on')} height={QUICK_ROW_PX} /> : null)
     const b = v.board
     const upId = v.up?.id ?? null
     // 받는 곳이 이 세션인 것(0.1.26 의 「받은」은 모아 둔 메시지 수였다 — 수 표 cnt 가 그 값을 그대로 센다). 다른 세션 = 위 · 하위 · 형제 밖
@@ -2760,7 +2611,6 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
         : v.boardHint
           ? L(`위 세션 것 · ${v.boardHint.name}`, `Above · ${v.boardHint.name}`)
           : L('위 진행판 없음', 'None above')
-    const a = v.advisorLog
     const off = (t: Tool): Tool => (look.isApp ? t : { ...t, appOnly: true, use: false, sub: APP_ONLY(), cnt: 0 })
     const tools: Tool[] = [
       off({ k: 'msg', g: 'msg', name: L('위 세션', 'Above'), icon: icon('send'), sub: v.up ? pair(id => id === upId) : v.role === 'solo' ? L('위 없음', 'None') : L('보고는 사용자에게', 'To you'), use: v.role !== 'solo', cnt: heldUp.length, body: msgBody }),
@@ -2802,7 +2652,6 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
         body: roleBody,
       },
       { k: 'cmd', g: 'tool', name: L('명령', 'Actions'), icon: icon('terminal'), sub: 'ultrathink · /btw …', use: true, cnt: 0, body: cmdBody },
-      { k: 'adv', g: 'tool', name: L('어드바이저', 'Advisor'), icon: advIcon, sub: a ? L(`모두 ${a.count}번`, plural(a.count, 'call')) : L('안 불림', 'Not called'), use: true, cnt: 0, body: advBody },
       {
         k: 'mgr',
         g: 'tool',
@@ -3065,24 +2914,12 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
     sub('es-set-sub-cells', L('칸', 'Cells'), true),
     ...withLines('c', [
       setRow('q-names', 'es-set-q-names', L('칩 이름 보이기', 'Show chip names'), onOff(ui, NAMES_SWITCH, v.settings.names !== false, on => acts.pickNames?.(on), look.hasSwitch)),
-      ...QUICK_ITEMS.slice(0, 6).map(quickRow).filter(r => r.length > 0),
+      ...QUICK_ITEMS.slice(0, QUICK_CELLS).map(quickRow).filter(r => r.length > 0),
     ]),
     sub('es-set-sub-cmds', L('명령', 'Commands')),
-    ...withLines('m', QUICK_ITEMS.slice(6).map(quickRow)),
+    ...withLines('m', QUICK_ITEMS.slice(QUICK_CELLS).map(quickRow)),
   ]
-  const advisorPick = () => {
-    const a = v.settings.advisor
-    if (v.settings.isWorking) return lockedPick(ui, 'es-set-advisor-lock', '', a.value, a.value === 'fable')
-    const pick = <Select key="es-set-advisor" value={a.value} options={a.options} onSelect={(x: string) => acts.pickAdvisor(x)} />
-    return a.value === 'fable' ? (
-      <Box key="es-set-advisor-warn" borderStyle="round" borderColor="warning">
-        {pick}
-      </Box>
-    ) : (
-      pick
-    )
-  }
-  const sw = (key: string, isOn: boolean, onSet: (on: boolean) => void) => onOff(ui, key, isOn, onSet, look.hasSwitch)
+  const sw =(key: string, isOn: boolean, onSet: (on: boolean) => void) => onOff(ui, key, isOn, onSet, look.hasSwitch)
   const peerHelp: Help = look.isText || look.textPress ? { ...SET_HELP.peerRel, lines: [...SET_HELP.peerRel.lines, PEER_APP_ONLY()] } : SET_HELP.peerRel
   // 아래 ▸ 수 · 크기 줄을 누르면 목록(큰 것 셋 · 그 밖 · 뺀 것), [휴지통으로]는 바로 아래 묻는 카드(채운 [휴지통으로] · 글만 [취소])
   const leftovers = (): unknown[] => {
@@ -3208,6 +3045,7 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
       </Box>,
     ]
   }
+  // 「화면」 묶음 이름은 0.1.41 까지 「화면 · advisor」(0.1.42 에 advisor 고르기를 빼며 — 정본 「지금 상태(2026-12-21)」)
   const settingsView = () => (
     <Box key="es-setview" flexDirection="column">
       {setGroup('es-set-quick', 'quick', 'bar', L('입력창 위 줄에 둘 것', 'On the line above the input'), quickBody(), QUICK_HELP)}
@@ -3215,7 +3053,7 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
         'es-set-reply',
         'reply',
         'adjust',
-        L('화면 · advisor', 'Screen · advisor'),
+        L('화면', 'Screen'),
         withLines('r', [
           ...(v.settings.lang ? [setRow('lang', 'es-set-lang-row', '언어 · Language', <Select key="es-set-lang" value={v.settings.lang.value} options={langOptions(v.settings.lang)} onSelect={(x: string) => acts.pickLang?.(x)} />, LANG_HELP())] : []),
           setRow(
@@ -3225,7 +3063,6 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
             <Select key="es-set-display" value={v.settings.display.value} options={v.settings.display.options} onSelect={(x: string) => acts.pickDisplay(x)} />,
             SET_HELP.display,
           ),
-          setRow('advisor', 'es-set-advisor-row', 'advisor', advisorPick(), SET_HELP.advisor),
         ]),
       )}
       {/* 노트: panel.md#appOnly — 「새 자식 세션」 묶음은 데스크톱 앱에서만 일한다(0.1.28 결정 1 · ★ 값은 같이 바뀜): 넓은 자리는 카드 맨 위 까닭 한 줄, 좁은 칸은 묶음을 뺀다 */}
@@ -3609,11 +3446,9 @@ export type QuickActs = {
   recap: () => Promise<void>
   /** 내보내기 — 이 세션 대화를 zip 으로(앱 도구) */
   exportSession: () => Promise<void>
-  /** advisor(모든 세션 설정) — fable 은 고르면 띠 안 확인 카드부터(`drawFableAsk`) — 노트 register.md#advisor. mark = 드롭다운 뒤 그림 · 횟수 */
-  advisor: Choice & { pick: (value: string) => void; mark: AdvisorMark | null }
-  /** 이 세션이 답하는 중 — 고르기(advisor · 화면)를 막는다(노트 panel.md#lockedPick) */
+  /** 이 세션이 답하는 중 — 고르기(화면)를 막는다(노트 panel.md#lockedPick) */
   isWorking: boolean
-  /** [설정] 미리보기(0.1.25) — 고르기(advisor · 화면 · 전달)는 누를 수 없는 칸, 누름은 previewOf 가 빈 동작으로(노트 panel.md#settings) */
+  /** [설정] 미리보기(0.1.25) — 고르기(화면 · 전달)는 누를 수 없는 칸, 누름은 previewOf 가 빈 동작으로(노트 panel.md#settings) */
   isPreview?: boolean
   /** 알림 대신 한 줄(VS Code — 0.1.28 결정 9, 노트 panel.md#noteLine) — 패널이 닫혔을 때만 줄 끝에, 없으면 null */
   note?: string | null
@@ -3982,7 +3817,6 @@ function ultraWord(ui: Ui, isOn: boolean, isHex = false) {
   )
 }
 
-// advisor 묶음만 앞 여백을 1칸으로(1.5칸 띄움), 그 뒤 숫자는 앞 여백 없이 0.5칸으로 붙인다
 const ROW_LEAD = 0.5
 
 // 이름 · 20% 테두리 · 바탕은 마우스 올림 때만). 높이는 옆 세션 패널 · 고정 칸과 같게 안 여백 위아래 0.4, 마우스 올림 줄은 칸 아래
@@ -4005,54 +3839,15 @@ function rowChip(ui: Ui, key: string, icon: QuickIcon, label: string, onPress: (
   })
 }
 
-type CharSvgEl = (props: { source: string; alt: string; width: number; height: number; isInteractive?: true }) => unknown
-
-function advisorFigure(ui: Ui, key: string, m: AdvisorMark) {
-  const { Box, Text } = ui
-  const Svg = (ui as unknown as { Svg?: CharSvgEl }).Svg
-  if (!Svg) return null
-  return (
-    <Box key={key} alignItems="center" flexShrink={0} hover={tipHost(key)}>
-      <Svg
-        source={advisorCharSvg(QUICK_ROW_PX, m.pose, m.isMoving)}
-        alt={m.tip}
-        width={advisorCharWidth(QUICK_ROW_PX, m.pose)}
-        height={QUICK_ROW_PX}
-        {...(m.isMoving ? { isInteractive: true as const } : {})}
-      />
-      {tipChip(ui, key, m.tip, sideAt(advisorCharWidth(QUICK_ROW_PX, m.pose) / 8.5))}
-    </Box>
-  )
-}
-
-/** 드롭다운 뒤 숫자 글 「N번 · $X · 한 번 약 $Y」 — 무엇의 값인지는 바로 앞 「advisor」가, 이 세션 몫인 것은 띠 자리가 말한다(0.1.7 뒤 사용자 「이 세션」 뺌 — 노트 panel.md#advisorChar). 한 번 값은 이지 컴팩트 셈이 있을 때만, 안 불렀으면 그것만 */
-export const advisorCountText = (m: Pick<AdvisorMark, 'count' | 'usd'> & { once?: number | null }) =>
-  [
-    m.count > 0 ? `${L(`${m.count}번`, `${m.count}×`)}${m.usd !== null ? ` · $${m.usd.toFixed(2)}` : ''}` : '',
-    typeof m.once === 'number' ? L(`한 번 약 $${m.once.toFixed(2)}`, `~$${m.once.toFixed(2)} per call`) : '',
-  ]
-    .filter(t => t !== '')
-    .join(' · ')
-
-function advisorCount(ui: Ui, key: string, m: AdvisorMark) {
-  const { Box, Text } = ui
-  return (
-    <Box key={key} alignItems="center" flexShrink={0} hover={tipHost(key)}>
-      <Text color="subtle">{advisorCountText(m)}</Text>
-      {tipChip(ui, key, m.tip, sideAt(textCh(advisorCountText(m))))}
-    </Box>
-  )
-}
-
 const LOCKED_TIP = () => L('답이 끝난 뒤 바꿀 수 있습니다', 'You can change it once the answer ends')
 
-function lockedPick(ui: Ui, key: string, label: string, value: string, isWarn = false) {
+function lockedPick(ui: Ui, key: string, label: string, value: string) {
   const { Box, Text } = ui
   if (isTextUi(ui)) {
     return (
       <Box key={key} columnGap={1} alignItems="center">
         <Text color="subtle">{label}</Text>
-        <Text {...(isWarn ? { color: 'warning' } : { dimColor: true })}>{value}</Text>
+        <Text dimColor>{value}</Text>
       </Box>
     )
   }
@@ -4060,7 +3855,7 @@ function lockedPick(ui: Ui, key: string, label: string, value: string, isWarn = 
     <Box key={key} columnGap={1} alignItems="center">
       <Text color="subtle">{label}</Text>
       <Box key={`${key}-v`} borderStyle="single" borderColor="promptBorderShimmer" paddingX={0.75} paddingY={0}>
-        <Text {...(isWarn ? { color: 'warning' } : { dimColor: true })}>{value}</Text>
+        <Text dimColor>{value}</Text>
       </Box>
     </Box>
   )
@@ -4129,7 +3924,7 @@ function sendCell(ui: Ui, s: SendActs) {
   )
 }
 
-// 0.1.7: ultrathink · 명령은 패널 칩과 같은 칩(`rowChip`), advisor 는 그림 · 드롭다운 한 묶음 + 뒤에 붙인 숫자
+// 0.1.7: ultrathink · 명령은 패널 칩과 같은 칩(`rowChip`). advisor 묶음(그림 · 드롭다운 · 숫자)은 0.1.42 에 뺐다
 export function drawQuickRow(ui: Ui, q: QuickView, acts: QuickActs, look: PanelLook = DESKTOP_LOOK) {
   if (look.isText) ui = withTextUi(ui)
   else if (look.textPress) ui = withTextPress(ui)
@@ -4137,12 +3932,7 @@ export function drawQuickRow(ui: Ui, q: QuickView, acts: QuickActs, look: PanelL
   const has = (item: QuickItem) => acts.items.has(item) && ((item !== 'pin' && item !== 'send' && item !== 'indep') || look.isApp)
   namesOn = acts.names !== false || look.isText || look.textPress === true
   if (!look.isApp && acts.send) acts = { ...acts, send: null }
-  const advisor = (
-    <Select key="es-q-advisor" label="advisor" value={acts.advisor.value} options={acts.advisor.options} onSelect={v => acts.advisor.pick(v)} />
-  )
   const cmdPress = (key: (typeof SELF_CMDS)[number]['key']) => (key === 'recap' ? acts.recap() : key === 'export' ? acts.exportSession() : acts.slash(key))
-  const mk = acts.advisor.mark
-  const isFable = acts.advisor.value === 'fable' && !acts.isWorking
   // 미리보기(0.1.25)는 답하는 중과 같은 누를 수 없는 칸 — 엔진 드롭다운엔 막는 속성이 없고, 고르면 다시 그릴 때까지 고른 값이 남는다
   const isLocked = acts.isWorking || acts.isPreview === true
   // 미리보기엔 덮개 단추가 없다 — 누를 것이 없고, 띠 크기에 맞춘 덮개가 패널 글꼴에선 칩보다 넓다(그림 도구로 잼)
@@ -4167,26 +3957,6 @@ export function drawQuickRow(ui: Ui, q: QuickView, acts: QuickActs, look: PanelL
       {SELF_CMDS.filter(c => has(c.key)).map(c => rowChip(ui, `es-q-${c.key}`, CMD_ICONS[c.key], c.label, () => cmdPress(c.key), cmdTip(c, look), undefined, isStill))}
       </Box>
       <Box key="es-q-vals" flexGrow={1} {...group}>
-      {has('advisor') ? (
-        <Box
-          key="es-q-adv"
-          columnGap={0.5}
-          alignItems="center"
-          flexShrink={0}
-          marginLeft={2 * ROW_LEAD}
-          {...(look.isText ? {} : { borderStyle: isFable ? ('round' as const) : ('single' as const), borderColor: isFable ? 'warning' : 'promptBorder', paddingX: 0.5, paddingY: 0.1 })}
-        >
-          {mk ? advisorFigure(ui, 'es-q-adv-mark', mk) : null}
-          {withTip(
-            ui,
-            'es-q-advisor-box',
-            isLocked ? lockedPick(ui, 'es-q-advisor-lock', 'advisor', acts.advisor.value, acts.advisor.value === 'fable') : advisor,
-            isLocked ? lockTip('advisor') : L('세션마다 따로 걸립니다 · 기본값은 입력칸에 /advisor 를 쳐서', 'Set per session · for the default, type /advisor'),
-            sideAt(textCh(`advisor ${acts.advisor.value}`) + 4),
-          )}
-          {mk && (mk.count > 0 || typeof mk.once === 'number') ? advisorCount(ui, 'es-q-adv-count', mk) : null}
-        </Box>
-      ) : null}
       {has('display') || acts.send ? <Box key="es-q-gap" flexGrow={1} /> : null}
       {acts.send ? (acts.isPreview ? lockedPick(ui, 'es-q-send-lock', SEND_LABEL(), acts.send.options.find(o => o.value === acts.send?.value)?.label.trim() ?? L('없음', 'None')) : sendCell(ui, acts.send)) : null}
       {has('display') ? (
@@ -4219,7 +3989,7 @@ export function drawQuickRow(ui: Ui, q: QuickView, acts: QuickActs, look: PanelL
   return row
 }
 
-// advisor · 화면 · 전달 고르기 · 글만 보내기)를 빈 동작으로 — 미리보기에서 눌러도 아무 일도 안 한다(시험 panel.test 「미리보기」)
+// 화면 · 전달 고르기 · 글만 보내기)을 빈 동작으로 — 미리보기에서 눌러도 아무 일도 안 한다(시험 panel.test 「미리보기」)
 const NOOP = async (): Promise<void> => {}
 export function previewOf(a: QuickActs): QuickActs {
   return {
@@ -4232,51 +4002,9 @@ export function previewOf(a: QuickActs): QuickActs {
     recap: NOOP,
     exportSession: NOOP,
     display: { ...a.display, pick: () => {} },
-    advisor: { ...a.advisor, pick: () => {} },
     send: a.send ? { ...a.send, pick: () => {}, textOnly: NOOP } : null,
     note: null,
     ...(a.indep ? { indep: NOOP } : {}),
     ...(a.toggleNames ? { toggleNames: NOOP } : {}),
   }
-}
-
-const FABLE_TITLE = () => L('advisor 를 fable 로 켤까요?', 'Turn the advisor to fable?')
-const FABLE_LEAD = () =>
-  L(
-    '이 세션 advisor 가 fable 로 바뀝니다. 이 대화가 다른 모델로 묶여 있으면 지금은 바꿀 수 없고 /compact 나 /clear 뒤에 바꿀 수 있습니다. 불릴 때마다 Fable 5.2 가 돌아 같은 양이면 ',
-    "This session's advisor changes to fable. If this conversation is tied to another model, you can switch only after /compact or /clear. Each call runs Fable 5.2, so for the same amount it ",
-  )
-const FABLE_COST: Record<PlanKind | 'unknown', string> = {
-  get sub() {
-    return L('5시간 사용량을 Opus 5.5 보다 많이 씁니다.', 'uses more of your 5-hour usage than Opus 5.5.')
-  },
-  get rate() {
-    return L('요금이 Opus 5.5 의 2배 듭니다(정가 100만 토큰당 입력 $8 · 출력 $40).', 'costs twice as much as Opus 5.5 (list price per million tokens: input $8 · output $40).')
-  },
-  get unknown() {
-    return L('구독은 5시간 사용량을 Opus 5.5 보다 많이 쓰고, API 요금으로 쓰면 요금이 2배 듭니다.', 'uses more 5-hour usage than Opus 5.5 on a subscription, and costs twice as much at API rates.')
-  },
-}
-
-/** fable 확인 카드에서 누르는 것 — 켜기 · 닫기 */
-export type FableActs = { confirm: () => Promise<void>; dismiss: () => Promise<void> }
-
-export function drawFableAsk(ui: Ui, plan: PlanKind | null, acts: FableActs) {
-  const { Box, Text, Button } = ui
-  return (
-    <Box key="es-fable" flexDirection="column" borderStyle="round" borderColor="warning" paddingX={1}>
-      <Box key="es-fable-head" columnGap={1} alignItems="center">
-        <Box key="es-fable-title" flexGrow={1}>
-          <Text bold>{FABLE_TITLE()}</Text>
-        </Box>
-        <Button key="es-fable-x" variant="secondary" dimColor label="✕" onPress={acts.dismiss} />
-      </Box>
-      <Box key="es-fable-body">
-        <Text>{`${FABLE_LEAD()}${FABLE_COST[plan ?? 'unknown']}`}</Text>
-      </Box>
-      <Box key="es-fable-btns" justifyContent="flex-end">
-        <Button key="es-fable-on" variant="primary" label={L('켜기', 'Turn on')} onPress={acts.confirm} />
-      </Box>
-    </Box>
-  )
 }

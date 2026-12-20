@@ -6,7 +6,7 @@ import { L } from './i18n'
 import { idOfFile, isKeyFile, jsonOf, asObj, parsePinAsks, pinAsksText, pinHelperOf, pinSnapOf, pinTopSweepOf, pinWatchStep, pinnedAboveOf, pinnedUnderOf, scopeOf, subtreeOf, withTree } from './meta'
 import type { PinAsk, PinState, PinWhy } from './meta'
 import { fitCells } from './tree'
-import { AUTO_GROUP_KEY, PIN_WHY_PREFIX, appSelf, bumpApp, callApp, dataDir, isBypass, log, refreshApp, selfAppId, storeLinks, toast } from './register'
+import { AUTO_GROUP_KEY, PIN_WHY_PREFIX, appSelf, ask, bumpApp, callApp, dataDir, isBypass, log, refreshApp, selfAppId, storeLinks, toast } from './register'
 
 async function storeOn($: EngineInterface, key: string): Promise<boolean> {
   return (await $.store.get(key).catch(() => undefined)) === 'on'
@@ -14,6 +14,40 @@ async function storeOn($: EngineInterface, key: string): Promise<boolean> {
 
 const appSid = (id: string, selfId: string | null): string => (id === selfId ? 'self' : id)
 const firstLine = (text: string): string => fitCells(text.split('\n')[0] ?? '', 60)
+
+// 같은 고정을 Claude 에게 맡긴 때 — 앱 메타가 따라오기 전 다시 누르면 두 번 보내지 않게(값 · 끼어들기)
+let selfPinSent: { on: boolean; at: number } | null = null
+const SELF_PIN_HOLD_MS = 20_000
+
+export async function selfPin($: EngineInterface, on: boolean, askText: readonly string[], done: string, said: string): Promise<boolean> {
+  const now = await $.clock.now()
+  if (selfPinSent?.on === on && now - selfPinSent.at < SELF_PIN_HOLD_MS) {
+    toast($, `${said}${L('이미 Claude 에게 맡겼습니다 — 곧 바뀝니다', 'Already handed to Claude — it changes shortly')}`)
+    return false
+  }
+  const r = await callApp($, 'ccd_sidebar', 'set_pinned', { session_id: 'self', pinned: on })
+  if (r.ok) {
+    toast($, `${said}${done}`, true)
+    return true
+  }
+  log($, `이 세션 고정 바로 부름 안 됨 — ${firstLine(r.text)}`)
+  if (/Have Claude make the call|plugin's own code/i.test(r.text)) {
+    const call = `mcp__ccd_sidebar__set_pinned(session_id "self", pinned ${on})`
+    const text = L(
+      `easy-session: 사용자가 easy-session 에서 이 세션의 ${on ? '고정을' : '고정 풀기를'} 골랐습니다. 데스크톱 앱이 auto 세션에선 플러그인 코드가 직접 못 하게 막아 대신 부탁합니다 — ${call} 를 한 번 불러 주세요. 하던 일이 있으면 그다음 이어 하세요.`,
+      `easy-session: the user chose to ${on ? 'pin' : 'unpin'} this session in easy-session. The desktop app doesn't let a plugin's own code do it in auto mode, so easy-session asks you — call ${call} once. If you were in the middle of something, carry on after it.`,
+    )
+    const r2 = await $.prompt.submit({ text, wait: false }).catch(() => ({ drop: 'error' }))
+    if (r2.drop === undefined) {
+      selfPinSent = { on, at: now }
+      toast($, `${said}${L('Claude 에게 바로 맡겼습니다 — 앱이 auto 세션에선 직접 못 하게 막습니다', 'Handed it to Claude — the app blocks plugins from doing it directly in auto mode')}`, true)
+      return false
+    }
+    log($, `이 세션 고정을 Claude 에게 못 보냄 — ${r2.drop}`)
+  }
+  await ask($, askText, said)
+  return false
+}
 
 // (DESIGN-features 3절) 저절로 고정 · 끝나면 풀기를 못 한다 → 자기 몫 파일 pin-asks/<이 세션>.json 에 부탁을 적고, 같은 세션 트리 위 가장 가까운 살아 있는 bypass 세션이 받아 한다
 const PIN_ASK_DIR = 'pin-asks'
