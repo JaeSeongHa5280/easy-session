@@ -6,16 +6,16 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.1.42-4c9be8" alt="Version 0.1.42">
+  <img src="https://img.shields.io/badge/version-0.1.43-4c9be8" alt="Version 0.1.43">
   <img src="https://img.shields.io/badge/Claude_Code-plugin-D97757" alt="Claude Code plugin">
-  <img src="https://img.shields.io/badge/tested_on-Claude_Code_2.1.353-4c9be8" alt="Tested on Claude Code 2.1.353">
+  <img src="https://img.shields.io/badge/tested_on-Claude_Code_2.1.354-4c9be8" alt="Tested on Claude Code 2.1.354">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license">
 </p>
 
 <p align="center">
   <b>English</b> · <a href="README.ko.md">한국어</a>
   &nbsp;|&nbsp;
-  <a href="#requirements">Requirements</a> · <a href="#install">Install</a> · <a href="#update">Update</a> · <a href="#whats-new-in-0142">What's new</a> · <a href="#why-easy-session">Why</a> · <a href="#features">Features</a> · <a href="#good-to-know">Good to know</a> · <a href="#something-wrong--report-it">Report a problem</a>
+  <a href="#requirements">Requirements</a> · <a href="#install">Install</a> · <a href="#update">Update</a> · <a href="#whats-new-in-0143">What's new</a> · <a href="#why-easy-session">Why</a> · <a href="#features">Features</a> · <a href="#good-to-know">Good to know</a> · <a href="#something-wrong--report-it">Report a problem</a>
 </p>
 
 <p align="center"><b><a href="https://jaeseongha5280.github.io/easy-session/primer/">Interactive guide</a></b> — press through easy-session's screens and see each advantage</p>
@@ -110,16 +110,17 @@ No cloning into `~/.claude` and no `settings.json` edits are involved.
 
 </details>
 
+## What's new in 0.1.43
+
+- **Checked with Claude Opus 5.6 and Sonnet 5.6** — all tests run on Claude Code 2.1.354, the version that adds both models. Nothing on screen or in how it works changed from 0.1.42.
+- **Which price the dollar amounts use** — Opus 5.6's rates, whatever model a session runs. See [Good to know](#good-to-know).
+
 ## What's new in 0.1.42
 
 - **Suggested-task cards are blocked** — pressing a suggested-task card opens the session right away, without the opening card. So when Claude tries to make one, easy-session refuses it and Claude asks you in one line whether to do it in a new session; if you say yes, the opening card comes up to pick the relation and the pin.
 - **Pinning this session right away** — in an auto session too, Pin and Unpin for this session no longer put text in the prompt box; when the desktop app refuses, easy-session hands it straight to Claude, which pins it.
 - **The pin stays put when you change the relation** — switching between Child, Sibling, Handover and Independent on the opening card no longer moves the **Pin when opening** switch.
 - **The advisor features are gone** — Claude Code's advisor shuts down on 2027-01-05, so the advisor chip on the line above the input, the fable confirm card, the Advisor tile in Session tools and the advisor choice in Settings are removed. The Settings group **Screen · advisor** is now **Screen**. Advisor data files easy-session wrote before stay where they are; it no longer reads them.
-
-## What's new in 0.1.41
-
-- **Asks about sessions a suggested-task card opened with this conversation** — a session a suggested-task card started with this conversation carried over now gets the "Opened without the card" card too. 0.1.40 took it for a fork you made yourself and skipped it.
 
 Changes in earlier versions are in the [changelog](CHANGELOG.md).
 
@@ -243,7 +244,7 @@ The send signal works between desktop app sessions. From a VS Code or terminal s
 - **Everything stays on your computer.** easy-session makes no network requests. Messages between sessions go through Claude Code's own session messaging on this computer. **Check for updates** has Claude Code fetch the marketplace from GitHub, only when you press it.
 - **Screen applies to every session, VS Code and terminal ones included.** Set it to PC, Tablet or Phone and each message you send carries one line telling Claude how to answer on that device; on Tablet and Phone, Claude's choice cards and widgets are refused so it asks in plain text. Off (the default) adds nothing.
 - **In VS Code, notices are one line.** VS Code keeps toasts stacked above the input, so easy-session writes its notice on the panel's last line, or at the end of the line above the input when the panel is closed — with ✓ when something worked. It goes away at your next press.
-- **Dollar amounts are rough estimates** at fixed per-token rates. On a subscription, read them as how heavy a request is, not what you're billed.
+- **Dollar amounts are rough estimates** at Opus 5.6's per-token rates (the same as Opus 5.5's), whatever model a session runs. For a Sonnet 5.6 or 5.5 session they come out at twice the real cost. On a subscription, read them as how heavy a request is, not what you're billed.
 - **Some forms stay Korean in English too:** a handoff is recognized when the new session's title is the next round (`… 2차` → `… 3차`), and a side session's end line on a progress board reads `- MM-DD [name] 끝: …` (끝 = done). The one-line hints for things asked in plain words recognize Korean words only, and a held report gets the orange Decision tag from a line that starts with `결정할 것:`.
 - **With [easy-compact](https://github.com/JaeSeongHa5280/easy-compact):** easy-session's line stays on top of the rows above the input.
 

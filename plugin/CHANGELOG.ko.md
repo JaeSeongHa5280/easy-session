@@ -4,6 +4,12 @@ easy-session 의 버전마다 바뀐 것입니다. 버전 번호는 [유의적 �
 
 **업데이트 받기:** Claude 에게 `이 플러그인 업데이트해줘: easy-session (claude plugin marketplace update easy-session 후 claude plugin update easy-session@easy-session)` 를 보내거나 셸에서 그 두 줄을 친 뒤 Claude 를 다시 켜세요 — [업데이트 받기](README.ko.md#업데이트-받기) 참고.
 
+## [0.1.43] — 2026-12-22
+
+### 바뀜
+- **Claude Opus 5.6 · Sonnet 5.6 확인** — 두 모델이 들어온 Claude Code 2.1.354 에서 시험을 다 돌렸습니다. 5.6 세션은 컴팩트를 권하는 ❄ 카드에 「Opus 5.6」 · 「Sonnet 5.6」으로 나옵니다. `ultrathink` 도 두 모델에서 Claude Code 가 알아봅니다. 화면과 동작은 0.1.42 그대로입니다.
+- **금액이 어느 단가인지 밝힘** — README 에 적었습니다. 금액은 세션 모델과 상관없이 Opus 5.6 단가로 셉니다. Opus 5.5 와 같은 단가입니다. Sonnet 5.6 · 5.5 세션은 단가가 절반이라 실제의 두 배로 보입니다.
+
 ## [0.1.42] — 2026-12-21
 
 ### 바뀜

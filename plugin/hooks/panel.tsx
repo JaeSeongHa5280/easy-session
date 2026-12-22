@@ -507,7 +507,7 @@ export function shortKeys(ids: Iterable<string>): (id: string) => string {
   return id => (seen.get(cut(id)) === 1 ? cut(id) : id)
 }
 
-/** claude-opus-5-5 → Opus 5.5 */
+/** claude-opus-5-6 → Opus 5.6 */
 function modelName(model: string): string {
   const m = /^claude-([a-z]+)-(\d+)-(\d+)/.exec(model)
   return m ? `${m[1]![0]!.toUpperCase()}${m[1]!.slice(1)} ${m[2]}.${m[3]}` : model

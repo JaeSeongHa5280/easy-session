@@ -4,6 +4,12 @@ All notable changes to easy-session. Versions follow [Semantic Versioning](https
 
 **Update:** send Claude `Update this plugin: easy-session (claude plugin marketplace update easy-session, then claude plugin update easy-session@easy-session)`, or run those two lines in a shell, then restart Claude — see [Update](README.md#update).
 
+## [0.1.43] — 2026-12-22
+
+### Changed
+- **Checked with Claude Opus 5.6 and Sonnet 5.6** — all tests run on Claude Code 2.1.354, the version that adds both models. A 5.6 session shows as "Opus 5.6" or "Sonnet 5.6" on the ❄ card that suggests compacting first, and Claude Code still picks up `ultrathink` with both. Nothing on screen or in how it works changed from 0.1.42.
+- **Which price the dollar amounts use** — now stated in the README. Amounts use Opus 5.6's rates (the same as Opus 5.5's) whatever model a session runs. Sonnet 5.6 and 5.5 cost half as much, so amounts for those sessions come out at twice the real cost.
+
 ## [0.1.42] — 2026-12-21
 
 ### Changed
