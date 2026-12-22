@@ -145,7 +145,9 @@ import {
   kindOfText,
 } from './meta'
 import type { AppFolder, LeftMsgs, PinWhy, SentItem, SessionRole } from './meta'
-import { AUTO_SWITCH, COMPOSE_AT, DESKTOP_LOOK, MD_LOCK_SWITCH, MENTION_SWITCH, MGR_SWITCH, NAMES_SWITCH, PEER_SWITCH, QUICK_ITEMS, RULES_SWITCH, QUICK_SWITCH, SEND_MAIN, SEND_MISS, SEND_NONE, TOOL_START, bareTitle, compactWins, drawPanel, drawPanelBare, drawQuickRow, josa, onOff, sendPad, shortTitle } from './panel'
+import { AUTO_SWITCH, COMPOSE_AT, DESKTOP_LOOK, MD_LOCK_SWITCH, MENTION_SWITCH, MGR_SWITCH, NAMES_SWITCH, PEER_SWITCH, QUICK_ITEMS, RULES_SWITCH, QUICK_SWITCH, SEND_MAIN, SEND_MISS, SEND_NONE, TOOL_START, bareTitle, drawPanel, drawPanelBare, drawQuickRow, josa, onOff, sendPad, shortTitle } from './panel'
+import { compactWins } from './rates'
+import type { ColdCtx } from './rates'
 import type { Choice, HeldPick, MdLockView, PanelActs, PanelLook, PanelView, QuickActs, QuickItem, QuickView, SendActs, SlashCmd, UpdView } from './panel'
 import { changeRange, changelogItems, changelogVersionsBetween, installedFrom, isFolderMarket, isMarketName, marketVersionOf, pluginDataId, syncedFrom, updateAskText, versionGt } from './paths'
 import { L, bothLangs, isKorean, lang, plural, setLang } from './i18n'
@@ -838,16 +840,17 @@ export async function appSelf($: EngineInterface, isAll = false): Promise<{ self
   return metas.has(selfId) ? { selfId, metas } : null
 }
 
-const ctxCache = new Map<string, { at: number; k: number | null }>()
+const ctxCache = new Map<string, { at: number; ctx: ColdCtx | null }>()
 
-/** 식은 세션의 컨텍스트(천 토큰) — 그 세션이 턴 끝에 적은 값만(작은 파일). 30초 안엔 다시 안 읽는다 */
-async function reportK($: EngineInterface, id: string, now: number): Promise<number | null> {
-  const hit = ctxCache.get(id)
-  if (hit && now - hit.at < 30_000) return hit.k
-  const report = await $.fs.read(`${await dataDir($)}/context/${id}.json`).then(parseContextReport, () => null)
-  const k = report ? Math.round(report.tokens / 1000) : null
-  ctxCache.set(id, { at: now, k })
-  return k
+/** 그 세션이 턴 끝에 적은 컨텍스트(천 토큰)와 모델(작은 파일). 30초 안엔 다시 안 읽는다. 앱 메타의 모델을 알면 그것이 먼저 — 다음 요청은 그 모델로 간다 */
+async function reportCtx($: EngineInterface, id: string, model: string | null, now: number): Promise<ColdCtx | null> {
+  let hit = ctxCache.get(id)
+  if (!hit || now - hit.at >= 30_000) {
+    const report = await $.fs.read(`${await dataDir($)}/context/${id}.json`).then(parseContextReport, () => null)
+    hit = { at: now, ctx: report ? { k: Math.round(report.tokens / 1000), model: report.model } : null }
+    ctxCache.set(id, hit)
+  }
+  return hit.ctx && { k: hit.ctx.k, model: model ?? hit.ctx.model }
 }
 
 // ── 자식 보고 켬 · 끔 — 노트: register.md#reports ────────────────────────────────────────────────────
@@ -1652,11 +1655,11 @@ async function loadPanelView($: EngineInterface, pu: PanelUi, surface?: string):
   }
   // 「이 세션」 쪽 — 같은 주인 아래 세션 · 자식(노트 meta.md#relatives)
   const near = relatives(tree, { selfId: s.selfId, now, ended, orche, pinWhy })
-  const ctxK = new Map<string, number>()
+  const coldCtx = new Map<string, ColdCtx>()
   for (const r of [...near.siblings, ...near.children]) {
-    if (!r.isCold || r.isArchived || ctxK.has(r.id)) continue
-    const k = await reportK($, r.id, now)
-    if (k !== null) ctxK.set(r.id, k)
+    if (!r.isCold || r.isArchived || coldCtx.has(r.id)) continue
+    const ctx = await reportCtx($, r.id, tree.get(r.id)?.model ?? null, now)
+    if (ctx) coldCtx.set(r.id, ctx)
   }
   const owner = tree.get(s.selfId)?.parent ?? null
   // 메인은 입력창 「전달」 · `>>메인` 과 같은 셈(mainOf) — 위 세션과 같으면 「위 세션」 칸 하나에만
@@ -1671,11 +1674,11 @@ async function loadPanelView($: EngineInterface, pu: PanelUi, surface?: string):
   const mainRow = s.isApp && mainId !== null && mainId !== s.selfId && mainId !== up?.id ? { id: mainId, tag: L('메인', 'Main'), title: rowTitle(mainId) } : null
   // 보낼 칸을 열었으면 그 세션 식은 값도 — 깨우는 값 카드(값이 없으면 카드 없이 그대로 보낸다 — sendGo 와 같은 값)
   const writingTo = pu.sending?.startsWith(COMPOSE_AT) ? pu.sending.slice(COMPOSE_AT.length) : pu.sending
-  if (writingTo && !ctxK.has(writingTo)) {
+  if (writingTo && !coldCtx.has(writingTo)) {
     const m = tree.get(writingTo)
     if (m && isCold(m.lastAt, now)) {
-      const k = await reportK($, writingTo, now)
-      if (k !== null) ctxK.set(writingTo, k)
+      const ctx = await reportCtx($, writingTo, m.model, now)
+      if (ctx) coldCtx.set(writingTo, ctx)
     }
   }
   const role = roleOf(s.selfId, tree, orche)
@@ -1716,7 +1719,7 @@ async function loadPanelView($: EngineInterface, pu: PanelUi, surface?: string):
     openOut: open.out,
     now,
     metas: tree,
-    ctxK,
+    coldCtx,
     orche,
     role,
     mainTitle: mainSelf ? rowTitle(mainSelf) : null,
@@ -1738,7 +1741,7 @@ async function loadPanelView($: EngineInterface, pu: PanelUi, surface?: string):
     canDetach,
     heldItems: await readHeld($, s.selfId),
     upHeld: up ? (await readHeld($, up.id)).filter(r => r.from === s.selfId).length : 0,
-    accept: typeof tokens === 'number' && tokens > 0 ? { tokens, isCold: isCold(selfMeta.lastAt, now) } : null,
+    accept: typeof tokens === 'number' && tokens > 0 ? { tokens, isCold: isCold(selfMeta.lastAt, now), model: selfMeta.model ?? (await reportCtx($, s.selfId, null, now))?.model ?? null } : null,
     board: orche.has(s.selfId) ? await boardView($, s.selfId) : null,
     boardHint: orche.has(s.selfId) ? null : await boardHint($, tree, orche, owner),
     adopt: s.isApp && orche.has(s.selfId) ? adoptRows(tree, s.selfId, { selfId: s.selfId, now, ended, orche, pinWhy }) : [],
@@ -3697,9 +3700,9 @@ async function sendGo($: EngineInterface, id: string, text: string): Promise<voi
   if (!text.trim()) return
   const now = await $.clock.now()
   const meta = app.files.get(id)?.meta ?? null
-  const k = await reportK($, id, now)
+  const ctx = await reportCtx($, id, meta?.model ?? null, now)
   // 카드의 [그대로 보내기]가 쓸 글 — Enter 값에만 끝 글자까지 든다(앱 입력 칸은 한글 조합 중엔 안 알린다, 노트 panel.md#find)
-  if (meta && isCold(meta.lastAt, now) && compactWins(k ?? undefined)) await update($, panelUi, u => ({ ...u, card: id, draft: text }))
+  if (meta && isCold(meta.lastAt, now) && compactWins(ctx)) await update($, panelUi, u => ({ ...u, card: id, draft: text }))
   else await sendAct($, id, text)
 }
 

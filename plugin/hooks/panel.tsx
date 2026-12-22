@@ -10,26 +10,19 @@ import type { SessionRole } from './meta'
 import { L, lang, plural } from './i18n'
 import { fitCells, textCh } from './tree'
 import { drawIndepAsk } from './open-card'
+import { afterNextUsd, compactUsd, nextUsd, wakeUsd } from './rates'
+import type { ColdCtx } from './rates'
 
 const INDEP_TIP = () => L('맨 위로 떼고 고정할지 묻습니다 · 되돌릴 수 없습니다', 'Detaches to the top and asks whether to pin · can’t be undone')
 
 type Ui = ReturnType<EngineInterface['ui']['resolve']>
 
-const wakeUsd = (k: number): number => ((k - 45) * 8 + 45 * 0.2) / 1000
-const compactUsd = (k: number): number => ((k - 45) * 4 + 45 * 0.2 + 12 * 20 + 15 * 0.2) / 1000
-const nextUsd = (k: number): number => (k * 0.2) / 1000
-const AFTER_NEXT = (60 * 0.2) / 1000
 const money = (v: number): string => `$${v.toFixed(2)}`
 
-/** 받는 세션 컨텍스트(천 토큰)로 컴팩트하고 보내는 쪽이 싼가 — 깨우는 값 카드를 띄울지 */
-export function compactWins(k: number | undefined): boolean {
-  return k !== undefined && compactUsd(k) < wakeUsd(k)
-}
-
 // 0.1.4 부터 「요청 한 번」을 앞에 밝힌다
-export function acceptCost(tokens: number, isCold: boolean): string {
-  const k = tokens / 1000
-  const usd = isCold ? (Math.max(0, k - 45) * 8 + Math.min(k, 45) * 0.2) / 1000 : nextUsd(k)
+export function acceptCost({ tokens, isCold, model }: NonNullable<PanelView['accept']>): string {
+  const ctx = { k: tokens / 1000, model }
+  const usd = isCold ? wakeUsd(ctx) : nextUsd(ctx)
   return L(`요청 한 번 ${(tokens / 10_000).toFixed(1).replace(/\.0$/, '')}만 토큰 · ${money(usd)}`, `1 request · ${tokenText(tokens)} tokens · ${money(usd)}`)
 }
 
@@ -123,8 +116,8 @@ export type PanelView = {
   openOut: readonly OpenRow[]
   now: number
   metas: ReadonlyMap<string, SessionMeta>
-  /** 식은 세션의 컨텍스트(천 토큰) — 그 세션이 턴 끝에 적은 값만(없으면 값을 안 보인다) */
-  ctxK: ReadonlyMap<string, number>
+  /** 식은 세션의 컨텍스트와 모델 — 컨텍스트는 그 세션이 턴 끝에 적은 값만(없으면 값을 안 보인다) */
+  coldCtx: ReadonlyMap<string, ColdCtx>
   /** 오케로 정한 세션(왕관) */
   orche: ReadonlySet<string>
   /** 이 세션 역할(0.1.26 — 관계 줄 역할 칩, meta.md#roleOf) · 메인 세션 제목(메인이 있고 이 세션이 아닐 때 — 「역할 · 인계」 메인 줄 까닭) */
@@ -160,8 +153,8 @@ export type PanelView = {
   canDetach: ReadonlySet<string>
   /** 이 세션에 모아 둔 메시지(받은 차례 순) */
   heldItems: readonly HeldReport[]
-  /** 수락 옆 어림 재료 — 이 세션 컨텍스트 · 캐시가 식었나(모르면 null — 어림을 안 보임) */
-  accept: { tokens: number; isCold: boolean } | null
+  /** 수락 옆 어림 재료 — 이 세션 컨텍스트 · 캐시가 식었나 · 모델(컨텍스트를 모르면 null — 어림을 안 보임) */
+  accept: { tokens: number; isCold: boolean; model: string | null } | null
   /** 오케의 진행판 칸 — 오케가 아니면 null, 경로를 안 정했으면 path null, 못 읽으면 fresh null */
   board: { path: string | null; fresh: readonly string[] | null } | null
   /** 곁가지 쪽 — 가장 가까운 위 오케의 진행판 이름 */
@@ -890,7 +883,7 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
     const isBlocked = r.status === 'blocked' && !r.isEnded && !r.isArchived
     const state = r.isArchived ? L('보관', 'Archived') : r.isEnded ? L('끝남', 'Ended') : isBlocked ? '' : statusText(r.status)
     const rest = [state, agoText(r.lastAt, v.now)].filter(Boolean).join(' · ')
-    const cost = v.ctxK.get(r.id)
+    const cold = v.coldCtx.get(r.id)
     const isCold = r.isCold && !r.isEnded && !r.isArchived
     return (
       <Box key={`es-meta-${k(r.id)}`} columnGap={0.5} alignItems="center" minWidth={0}>
@@ -900,7 +893,7 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
           {isCold ? ' ·' : ''}
         </Text>
         {isCold ? mark(ui, 'snowflake', L('캐시 식음', 'Cold')) : null}
-        {isCold && cost !== undefined ? <Text color="subtle">{money(wakeUsd(cost))}</Text> : null}
+        {isCold && cold ? <Text color="subtle">{money(wakeUsd(cold))}</Text> : null}
       </Box>
     )
   }
@@ -1020,7 +1013,7 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
   )
 
   // 깨우는 값 카드 — 정본 12절 3안 문구 그대로, 좁으면(46칸 미만) 「다음부터 한 번에」를 아래 줄로. 닫기는 머리 줄 오른쪽 ✕
-  const wakeCard = (el: string, id: string, k1: number) => {
+  const wakeCard = (el: string, id: string, cold: ColdCtx) => {
     const option = (key: string, name: string, now: string, next: string) =>
       cols < 46 ? (
         <Box key={key} flexDirection="column">
@@ -1048,13 +1041,13 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
           <Button key={`es-card-x-${el}`} variant="secondary" dimColor label="✕" onPress={() => acts.cardCancel()} />
         </Box>
         <Text color="subtle" wrap="truncate-end">
-          {`${meta?.title ?? id} · ${agoText(meta?.lastAt ?? null, v.now)} · ${k1}k${meta?.model ? ` · ${modelName(meta.model)}` : ''}`}
+          {`${meta?.title ?? id} · ${agoText(meta?.lastAt ?? null, v.now)} · ${cold.k}k${cold.model ? ` · ${modelName(cold.model)}` : ''}`}
         </Text>
-        {option(`es-card-as-${el}`, L('그대로 보내면', 'Send now'), money(wakeUsd(k1)), money(nextUsd(k1)))}
-        {option(`es-card-cp-${el}`, L('컴팩트하고 보내면', 'Compact first'), money(compactUsd(k1)), money(AFTER_NEXT))}
+        {option(`es-card-as-${el}`, L('그대로 보내면', 'Send now'), money(wakeUsd(cold)), money(nextUsd(cold)))}
+        {option(`es-card-cp-${el}`, L('컴팩트하고 보내면', 'Compact first'), money(compactUsd(cold)), money(afterNextUsd(cold.model)))}
         <Box key={`es-card-btns-${el}`} columnGap={1} rowGap={0.5} flexWrap="wrap" justifyContent="flex-end" marginTop={0.5}>
           <Button key={`es-card-open-${el}`} variant="primary" label={L('세션 열기', 'Open session')} onPress={() => acts.cardOpen(id)} />
-          <Button key={`es-card-send-${el}`} label={L(`그대로 보내기 ${money(wakeUsd(k1))}`, `Send now ${money(wakeUsd(k1))}`)} onPress={() => acts.cardSend(id)} />
+          <Button key={`es-card-send-${el}`} label={L(`그대로 보내기 ${money(wakeUsd(cold))}`, `Send now ${money(wakeUsd(cold))}`)} onPress={() => acts.cardSend(id)} />
         </Box>
       </Box>
     )
@@ -1098,9 +1091,9 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
 
   /** 보낼 글 칸 또는 깨우는 값 카드(식은 세션에 보내려 할 때 — register 의 sendGo 가 card 를 세운다) */
   const sending = (el: string, id: string, title: string, isBare = false) => {
-    const k1 = v.ctxK.get(id)
+    const cold = v.coldCtx.get(id)
     if (pu.match?.id === id) return matchCard(el, pu.match, title)
-    return pu.card === id && k1 !== undefined ? wakeCard(el, id, k1) : sendBox(el, id, title, isBare)
+    return pu.card === id && cold ? wakeCard(el, id, cold) : sendBox(el, id, title, isBare)
   }
 
   const rowMark = (r: FamilyRow) => roleMark(ui, r.isOrche ? 'orche' : 'sub')
@@ -1436,7 +1429,7 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
   const msgCard = (from: string, shown: readonly HeldReport[], all: readonly HeldReport[], isLast: boolean) => {
     const el = k(from)
     const keys = all.map(heldKey)
-    const cost = v.accept ? acceptCost(v.accept.tokens, v.accept.isCold) : null
+    const cost = v.accept ? acceptCost(v.accept) : null
     return (
       <Box key={`es-mc-${el}`} flexDirection="column" paddingY={0.2} minWidth={0}>
         <Box columnGap={0.5} alignItems="center" minWidth={0}>
@@ -1582,7 +1575,7 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
   }
 
   const heldList = (el: string, list: readonly HeldReport[]) => {
-    const cost = v.accept ? acceptCost(v.accept.tokens, v.accept.isCold) : null
+    const cost = v.accept ? acceptCost(v.accept) : null
     const shown = list.slice(0, KID_MSG_LIMIT)
     return (
       <Box key={`es-mc-${el}`} flexDirection="column" marginLeft={2.5} marginTop={0.2} minWidth={0}>
@@ -1622,7 +1615,7 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
     const see = (key: string, to: ToolKey) => <Button key={key} variant="secondary" label={L('보기', 'View')} onPress={() => acts.openTool(to)} />
     // 입력 필요 하위: 때 · ❄ 깨우는 값(설치판 할 일 카드의 머리 오른쪽 그대로)
     const waitSide = (r: FamilyRow) => {
-      const cost = v.ctxK.get(r.id)
+      const cold = v.coldCtx.get(r.id)
       const isCold = r.isCold && !r.isEnded && !r.isArchived
       return (
         <Box columnGap={0.5} alignItems="center" flexShrink={0}>
@@ -1630,9 +1623,9 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
             {agoText(r.lastAt, v.now)}
           </Text>
           {isCold ? mark(ui, 'snowflake', L('캐시 식음', 'Cold')) : null}
-          {isCold && cost !== undefined ? (
+          {isCold && cold ? (
             <Text color="subtle" size="footnote">
-              {money(wakeUsd(cost))}
+              {money(wakeUsd(cold))}
             </Text>
           ) : null}
         </Box>
@@ -2301,7 +2294,7 @@ export function drawPanel(ui: Ui, v: PanelView, pu: PanelUi, cols: number, acts:
     // 보낸 세션 둘부터 · 거절은 그 자리에서 한 번 묻기) + 수락 어림 한 줄
     const every = heldAll('es-rep-held', heldKid)
     if (every.length > 0) {
-      const cost = v.accept ? acceptCost(v.accept.tokens, v.accept.isCold) : null
+      const cost = v.accept ? acceptCost(v.accept) : null
       out.push(...every)
       if (cost)
         out.push([

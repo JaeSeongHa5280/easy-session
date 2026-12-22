@@ -4,6 +4,12 @@ All notable changes to easy-session. Versions follow [Semantic Versioning](https
 
 **Update:** send Claude `Update this plugin: easy-session (claude plugin marketplace update easy-session, then claude plugin update easy-session@easy-session)`, or run those two lines in a shell, then restart Claude — see [Update](README.md#update).
 
+## [0.1.44] — 2026-12-22
+
+### Fixed
+- **Dollar amounts use each session's own model** — the ❄ cost of waking a session and the estimate for accepting held reports now use the list price of that session's model. Up to 0.1.43 every session was priced as Opus, so Sonnet 5.6 and 5.5 sessions came out at twice the real cost and Fable 5.2 sessions too low. Amounts for Opus 5.6 and 5.5 sessions are the same as before. A model that isn't in the table yet uses the price of the newest model in its family.
+- **Negative amounts on small sessions** — a cold session with less than 45,000 tokens of context could show an amount like `$-0.11`.
+
 ## [0.1.43] — 2026-12-22
 
 ### Changed
